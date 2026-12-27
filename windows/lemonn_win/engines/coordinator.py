@@ -48,6 +48,21 @@ def execute_recipe(
     engine = recipe.engine
     target = recipe.target
 
+    # Map root folder drops cleanly to their underlying conversion engine
+    if engine == "folder_enter" and target:
+        folder_engine_map = {
+            FileCategory.IMAGE: "image",
+            FileCategory.PDF: "pdf",
+            FileCategory.DOCUMENT: "document",
+            FileCategory.VIDEO: "video",
+            FileCategory.AUDIO: "audio",
+            FileCategory.ARCHIVE: "archive",
+        }
+        mapped = folder_engine_map.get(recipe.folder) if recipe.folder else None
+        if not mapped:
+            raise ConverterError(f"Unsupported folder action: {recipe.title}")
+        engine = mapped
+
     # Batch recipes that combine all inputs into one output
     if engine == "archive" and target != "extract":
         out_dir = resolve_output_dir(paths[0], options)
@@ -65,6 +80,8 @@ def execute_recipe(
         return [out_path], f"Created {out_path.name}"
 
     if engine == "tool" and target == "pdf_merge":
+        if len(paths) < 2:
+            raise ConverterError("Select 2 or more PDF files to merge.")
         out_dir = resolve_output_dir(paths[0], options)
         out_path = make_unique_output_path(paths[0].stem, "_merged", "pdf", out_dir, overwrite)
         pdf_engine.merge_pdfs(paths, out_path)
@@ -148,24 +165,36 @@ def execute_recipe(
                 image_engine.convert_image(src, out, "jpg", opts)
                 produced = [out]
             elif target == "square_1080":
+                out_ext = src.suffix.lstrip(".").lower()
+                if out_ext not in ("png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"):
+                    out_ext = "png"
                 opts = replace(options, image_resize_mode="square1080")
-                out = make_unique_output_path(src.stem, "_1080sq", src.suffix.lstrip(".") or "png", out_dir, overwrite)
-                image_engine.convert_image(src, out, src.suffix.lstrip(".") or "png", opts)
+                out = make_unique_output_path(src.stem, "_1080sq", out_ext, out_dir, overwrite)
+                image_engine.convert_image(src, out, out_ext, opts)
                 produced = [out]
             elif target == "resize_hd":
+                out_ext = src.suffix.lstrip(".").lower()
+                if out_ext not in ("png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"):
+                    out_ext = "png"
                 opts = replace(options, image_resize_mode="max1920")
-                out = make_unique_output_path(src.stem, "_hd", src.suffix.lstrip(".") or "png", out_dir, overwrite)
-                image_engine.convert_image(src, out, src.suffix.lstrip(".") or "png", opts)
+                out = make_unique_output_path(src.stem, "_hd", out_ext, out_dir, overwrite)
+                image_engine.convert_image(src, out, out_ext, opts)
                 produced = [out]
             elif target == "grayscale":
+                out_ext = src.suffix.lstrip(".").lower()
+                if out_ext not in ("png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"):
+                    out_ext = "png"
                 opts = replace(options, image_grayscale=True)
-                out = make_unique_output_path(src.stem, "_bw", src.suffix.lstrip(".") or "png", out_dir, overwrite)
-                image_engine.convert_image(src, out, src.suffix.lstrip(".") or "png", opts)
+                out = make_unique_output_path(src.stem, "_bw", out_ext, out_dir, overwrite)
+                image_engine.convert_image(src, out, out_ext, opts)
                 produced = [out]
             elif target == "rotate_90":
+                out_ext = src.suffix.lstrip(".").lower()
+                if out_ext not in ("png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"):
+                    out_ext = "png"
                 opts = replace(options, image_rotate_deg=90)
-                out = make_unique_output_path(src.stem, "_rot90", src.suffix.lstrip(".") or "png", out_dir, overwrite)
-                image_engine.convert_image(src, out, src.suffix.lstrip(".") or "png", opts)
+                out = make_unique_output_path(src.stem, "_rot90", out_ext, out_dir, overwrite)
+                image_engine.convert_image(src, out, out_ext, opts)
                 produced = [out]
             elif target == "pdf_split":
                 split_dir = out_dir / f"{src.stem}_pages"

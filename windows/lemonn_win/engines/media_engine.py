@@ -31,14 +31,14 @@ def convert_video(input_path: Path, output_path: Path, preset: str, options: Con
     if p == "mp4_1080p":
         tools.run_process([
             ffmpeg, "-y", "-i", str(input_path),
-            "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "22", "-preset", "medium",
+            "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "22", "-preset", "medium",
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output_path),
         ])
         return output_path
     if p == "mp4_720p":
         tools.run_process([
             ffmpeg, "-y", "-i", str(input_path),
-            "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-crf", "23", "-preset", "medium",
+            "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "medium",
             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output_path),
         ])
         return output_path
@@ -48,7 +48,7 @@ def convert_video(input_path: Path, output_path: Path, preset: str, options: Con
         tools.run_process([ffmpeg, "-y", "-i", str(input_path), "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-c:a", "libopus", str(output_path)])
         return output_path
 
-    tools.run_process([ffmpeg, "-y", "-i", str(input_path), "-c:v", "libx264", "-crf", "22", "-c:a", "aac", str(output_path)])
+    tools.run_process([ffmpeg, "-y", "-i", str(input_path), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "22", "-c:a", "aac", "-movflags", "+faststart", str(output_path)])
     return output_path
 
 

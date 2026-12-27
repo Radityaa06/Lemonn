@@ -64,6 +64,26 @@ def convert_document(input_path: Path, output_path: Path, fmt: str) -> Path:
 
     # Pure-Python offline fallbacks
     raw = input_path.read_text(encoding="utf-8", errors="replace")
+    if target == "pdf":
+        # Offline HTML/MD/TXT -> PDF via PyMuPDF Story renderer (zero LibreOffice required!)
+        try:
+            import fitz  # type: ignore
+
+            html_src = raw if src_ext in ("html", "htm") else _markdown_to_html(raw, input_path.stem)
+            story = fitz.Story(html=html_src)
+            writer = fitz.DocumentWriter(str(output_path))
+            mediabox = fitz.paper_rect("letter")
+            where = mediabox + (48, 48, -48, -48)
+            more = 1
+            while more:
+                device = writer.begin_page(mediabox)
+                more, _ = story.place(where)
+                story.draw(device)
+                writer.end_page()
+            writer.close()
+            return output_path
+        except ImportError:
+            pass
     if src_ext in ("md", "markdown") and target == "html":
         output_path.write_text(_markdown_to_html(raw, input_path.stem), encoding="utf-8")
         return output_path

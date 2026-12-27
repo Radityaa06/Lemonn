@@ -138,10 +138,11 @@ class LemonnApp:
         self.qt_app.installNativeEventFilter(self._hk_filter)
         self._register_hotkey()
 
-        # Global Shift + Drag watcher (low-CPU poll, zero DLL injection hooks)
-        self._was_shift_dragging = False
+        # Global Shift + Drag watcher (requires real >=18px drag motion so Shift+Click selection never pops Circle!)
+        self._shift_drag_origin = None
+        self._shift_drag_fired = False
         self._drag_timer = QTimer(self.qt_app)
-        self._drag_timer.setInterval(80)
+        self._drag_timer.setInterval(55)
         self._drag_timer.timeout.connect(self._poll_shift_drag)
         self._drag_timer.start()
 
@@ -169,7 +170,12 @@ class LemonnApp:
         preset = GlobalHotkeyPreset(self.settings.global_hotkey)
         mods, vk = preset.win32_spec
         if preset != GlobalHotkeyPreset.DISABLED:
-            register_global_hotkey_win32(hwnd, HOTKEY_ID, mods, vk)
+            ok = register_global_hotkey_win32(hwnd, HOTKEY_ID, mods, vk)
+            if not ok:
+                self._show_tray_toast(
+                    "Lemonn Hotkey Conflict",
+                    f"{preset.short_badge} is already used by another app. Pick another shortcut in Settings.",
+                )
 
     def _toggle_wheel_hotkey(self) -> None:
         if self.wheel.isVisible():
@@ -179,12 +185,26 @@ class LemonnApp:
 
     def _poll_shift_drag(self) -> None:
         if not self.settings.enable_shift_drag_wheel or self.wheel.isVisible():
+            self._shift_drag_origin = None
+            self._shift_drag_fired = False
             return
+        from PySide6.QtGui import QCursor
+
         st = get_modifier_state()
-        is_shift_drag = st["shift"] and st["lbutton"]
-        if is_shift_drag and not self._was_shift_dragging:
-            self.wheel.show_at_cursor(RadialMode.CONVERT)
-        self._was_shift_dragging = is_shift_drag
+        if st["shift"] and st["lbutton"]:
+            pos = QCursor.pos()
+            if self._shift_drag_origin is None:
+                self._shift_drag_origin = pos
+                self._shift_drag_fired = False
+            elif not self._shift_drag_fired:
+                dx = pos.x() - self._shift_drag_origin.x()
+                dy = pos.y() - self._shift_drag_origin.y()
+                if (dx * dx + dy * dy) >= (18 * 18):
+                    self._shift_drag_fired = True
+                    self.wheel.show_at_cursor(RadialMode.CONVERT)
+        else:
+            self._shift_drag_origin = None
+            self._shift_drag_fired = False
 
     def _on_tray_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -246,6 +266,7 @@ class LemonnApp:
             self.settings_window.replay_guide.connect(self._open_guide)
             self.settings_window.check_updates_requested.connect(lambda: self._check_updates(user_initiated=True))
         self.settings_window.show()
+        self.settings_window._center_and_clamp_to_screen()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
 
@@ -395,7 +416,9 @@ class LemonnApp:
                 msg = f"Opened terminal at {paths[0].parent.name}"
             elif act == "get_info":
                 entries = metadata_engine.inspect_metadata(paths[0])
-                msg = "\n".join(f"{k}: {v}" for k, v in entries[:6])
+                detail = "\n".join(f"{k}: {v}" for k, v in entries[:30])
+                QMessageBox.information(None, f"Properties — {paths[0].name}", detail or "No metadata found.")
+                msg = f"Inspected {paths[0].name}"
             else:
                 msg = f"Unknown action: {act}"
             self._record_history(recipe.title, paths[0].suffix.lstrip(".") or "item", len(paths), True)

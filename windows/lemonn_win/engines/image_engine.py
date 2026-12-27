@@ -29,15 +29,16 @@ def _flatten_alpha_white(im, Image):
     return im.convert("RGB") if im.mode != "RGB" else im
 
 
-def _apply_resize(im, mode: str, ImageOps):
+def _apply_resize(im, mode: str, Image, ImageOps):
+    lanczos = getattr(Image, "Resampling", Image).LANCZOS
     if mode == "max1920":
-        im.thumbnail((1920, 1920))
+        im.thumbnail((1920, 1920), resample=lanczos)
         return im
     if mode == "max1280":
-        im.thumbnail((1280, 1280))
+        im.thumbnail((1280, 1280), resample=lanczos)
         return im
     if mode == "square1080":
-        return ImageOps.fit(im, (1080, 1080), method=3)  # Aspect-fill center crop
+        return ImageOps.fit(im, (1080, 1080), method=lanczos)
     return im
 
 
@@ -48,7 +49,7 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
         im = ImageOps.exif_transpose(raw)
         if options.image_rotate_deg % 360 != 0:
             im = im.rotate(-options.image_rotate_deg, expand=True)
-        im = _apply_resize(im, options.image_resize_mode, ImageOps)
+        im = _apply_resize(im, options.image_resize_mode, Image, ImageOps)
         if options.image_grayscale:
             im = ImageOps.grayscale(im).convert("RGBA" if im.mode == "RGBA" else "RGB")
         if options.image_watermark.strip():
@@ -94,7 +95,8 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
                     w, h = working.size
                     if max(w, h) <= 320:
                         break
-                    working = working.resize((max(1, int(w * 0.82)), max(1, int(h * 0.82))), resample=3)
+                    lanczos = getattr(Image, "Resampling", Image).LANCZOS
+                    working = working.resize((max(1, int(w * 0.82)), max(1, int(h * 0.82))), resample=lanczos)
                 output_path.write_bytes(best or b"")
                 return output_path
             save_kwargs = {"format": "JPEG", "quality": options.image_quality, "optimize": True}
@@ -103,7 +105,24 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
         elif target == "webp":
             save_kwargs = {"format": "WEBP", "quality": options.image_quality}
         elif target == "avif":
-            save_kwargs = {"format": "AVIF", "quality": options.image_quality}
+            try:
+                im.save(output_path, format="AVIF", quality=options.image_quality)
+                return output_path
+            except (KeyError, ValueError, OSError):
+                from lemonn_win.engines.external_tools import tools
+                ffmpeg = tools.path("ffmpeg")
+                if not ffmpeg:
+                    raise ConverterError("AVIF encoding requires FFmpeg (winget install Gyan.FFmpeg) or newer Pillow AVIF support.")
+                import tempfile
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
+                try:
+                    im.save(tmp_path, format="PNG")
+                    crf = max(18, min(50, int((100 - options.image_quality) * 0.5 + 18)))
+                    tools.run_process([ffmpeg, "-y", "-i", str(tmp_path), "-c:v", "libaom-av1", "-still-picture", "1", "-crf", str(crf), str(output_path)])
+                finally:
+                    tmp_path.unlink(missing_ok=True)
+                return output_path
         elif target == "bmp":
             save_kwargs = {"format": "BMP"}
         elif target in ("tif", "tiff"):
@@ -120,9 +139,7 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
             raise ConverterError(f"Unsupported image format: {fmt}")
 
         if options.strip_metadata:
-            clean = Image.new(im.mode, im.size)
-            clean.putdata(list(im.getdata()))
-            im = clean
+            im = Image.frombytes(im.mode, im.size, im.tobytes())
 
         im.save(output_path, **save_kwargs)
     return output_path
@@ -140,9 +157,10 @@ def create_collage(image_paths: list[Path], output_path: Path) -> Path:
     canvas_w = cols * cell + (cols + 1) * gap
     canvas_h = rows * cell + (rows + 1) * gap
     canvas = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
+    lanczos = getattr(Image, "Resampling", Image).LANCZOS
     for i, path in enumerate(image_paths):
         with Image.open(path) as raw:
-            tile = ImageOps.fit(_flatten_alpha_white(ImageOps.exif_transpose(raw), Image), (cell, cell), method=3)
+            tile = ImageOps.fit(_flatten_alpha_white(ImageOps.exif_transpose(raw), Image), (cell, cell), method=lanczos)
             col = i % cols
             row = i // cols
             x = gap + col * (cell + gap)

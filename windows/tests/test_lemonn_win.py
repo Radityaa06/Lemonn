@@ -221,6 +221,46 @@ class LemonnWindowsTests(unittest.TestCase):
             self.assertTrue(verify_file_sha256(p, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
             self.assertFalse(verify_file_sha256(p, "0" * 64))
 
+    def test_full_sections_and_folder_drop_audit(self) -> None:
+        from lemonn_win import __version__
+        from lemonn_win.engines import coordinator
+        from lemonn_win.models import ConversionOptions
+
+        self.assertEqual(__version__, "1.0.0")
+        valid_engines = {"folder_enter", "folder_back", "page_nav", "image", "pdf", "document", "video", "audio", "archive", "tool", "action"}
+
+        # Audit every single section, folder, page, and recipe ID
+        for mode in RadialMode:
+            root_items = resolve_wheel_items(mode)
+            self.assertLessEqual(len(root_items), 8)
+            self.assertEqual(len({r.id for r in root_items}), len(root_items))
+            for r in root_items:
+                self.assertIn(r.engine, valid_engines)
+                if r.engine == "folder_enter":
+                    self.assertIsNotNone(r.folder)
+                    for page in (0, 1):
+                        sub = resolve_wheel_items(mode, r.folder, page=page)
+                        self.assertLessEqual(len(sub), 8)
+                        self.assertEqual(sub[0].engine, "folder_back")
+                        for s in sub:
+                            self.assertIn(s.engine, valid_engines)
+
+        # Dropping a file onto root Convert -> Archives folder slice must work cleanly (regression test)
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            sample = base / "doc.txt"
+            sample.write_text("audit test", encoding="utf-8")
+            arc_folder = next(r for r in resolve_wheel_items(RadialMode.CONVERT) if r.folder == FileCategory.ARCHIVE)
+            outs, _ = coordinator.execute_recipe(arc_folder, [sample], ConversionOptions())
+            self.assertEqual(len(outs), 1)
+            self.assertTrue(outs[0].exists())
+            self.assertEqual(outs[0].suffix.lower(), ".zip")
+
+            # pdf_merge with 1 file must give clear error
+            merge_recipe = next(r for r in resolve_wheel_items(RadialMode.TOOLS, FileCategory.PDF) if r.target == "pdf_merge")
+            with self.assertRaises(ConverterError):
+                coordinator.execute_recipe(merge_recipe, [sample], ConversionOptions())
+
 
 if __name__ == "__main__":
     unittest.main()

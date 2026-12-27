@@ -65,7 +65,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.3.0' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v1.0.0' }}
         run: |
           if (Test-Path "dist/LemonnSetup-${{ matrix.arch }}.exe") {
             gh release upload "$env:TAG" "dist/LemonnSetup-${{ matrix.arch }}.exe" --clobber
