@@ -151,7 +151,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
   <details><summary>Can it replace my original file?</summary><p>Yes, with Safe Replace Original, which validates the new file first. Archives that try to write outside their folder (Zip-Slip) are blocked.</p></details>
   <details><summary>Where are settings and history kept?</summary><p>On your computer: in Application Support on macOS and in %APPDATA%\Lemonn on Windows.</p></details>
   <details><summary>Windows SmartScreen blocks the installer</summary><p>Click More info, then Run anyway. You may see this on first launch because the build is unsigned.</p></details>
-  <details><summary>macOS says it can’t open the app</summary><p>Right-click Lemonn.app and choose Open, or run this in Terminal:</p><code id="cmd">xattr -dr com.apple.quarantine /Applications/Lemonn.app</code><button class="copy">Copy command</button></details>
+  <details><summary>macOS says it can’t open the app</summary><p>Because this build is ad-hoc signed (not yet Apple-notarized), click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> — or install &amp; launch directly with one Terminal command:</p><code id="cmd">curl -L https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip -o /tmp/Lemonn.zip &amp;&amp; ditto -x -k /tmp/Lemonn.zip /Applications &amp;&amp; xattr -dr com.apple.quarantine /Applications/Lemonn.app &amp;&amp; rm /tmp/Lemonn.zip &amp;&amp; open /Applications/Lemonn.app</code><button class="copy">Copy command</button></details>
 </section>
 
 <section class="dark" id="download"><div class="wrap">

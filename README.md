@@ -22,7 +22,13 @@
 
 Browse all versions on the [**Releases page**](https://github.com/Radityaa06/Lemonn/releases).
 
-> **macOS Gatekeeper note**: Because the app is ad-hoc signed, if macOS warns on first launch, right-click `Lemonn.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Lemonn.app`).  
+> **First launch on macOS (no Gatekeeper popup):**  
+> Lemonn is currently ad-hoc signed (not yet notarized with an Apple Developer ID). On first launch, either:
+> 1. Click **Done** → open **System Settings → Privacy & Security** → scroll down and click **Open Anyway** (once per install), **or**
+> 2. Install & open cleanly in one Terminal command:
+> ```bash
+> curl -L https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip -o /tmp/Lemonn.zip && ditto -x -k /tmp/Lemonn.zip /Applications && xattr -dr com.apple.quarantine /Applications/Lemonn.app && rm /tmp/Lemonn.zip && open /Applications/Lemonn.app
+> ```
 > **Windows status**: Windows 10/11 (`x64` and `ARM64`) builds are temporarily paused while under development and will be out soon.
 
 ## Platforms
