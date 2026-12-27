@@ -18,6 +18,8 @@ from lemonn_win.models import ConversionOptions, FileCategory, RadialMode, resol
 
 
 def run_smoke() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     tools.refresh()
     print(f"ffmpeg detected: {tools.path('ffmpeg')}")
 
