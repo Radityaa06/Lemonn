@@ -15,13 +15,13 @@
 | Platform | Architecture | Direct Download |
 |---|---|---|
 | **macOS 14+** (Apple Silicon & Intel) | Universal (`arm64` + `x86_64`) | [**Lemonn-macOS-universal.zip**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip) |
-| **Windows 10 / 11** (Standard PC) | `x64` (64-bit) | [**LemonnSetup-x64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-x64.exe) |
-| **Windows 11 ARM** (Snapdragon / Surface) | `ARM64` | [**LemonnSetup-arm64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-arm64.exe) |
+| **Windows 10 / 11** (Standard PC) | `x64` (64-bit) | *Out soon — currently under development* |
+| **Windows 11 ARM** (Snapdragon / Surface) | `ARM64` | *Out soon — currently under development* |
 
 Browse all versions on the [**Releases page**](https://github.com/Radityaa06/Lemonn/releases).
 
 > **macOS Gatekeeper note**: Because the app is ad-hoc signed, if macOS warns on first launch, right-click `Lemonn.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Lemonn.app`).  
-> **Windows SmartScreen note**: Click **More info → Run anyway** on first launch for unsigned open-source builds.
+> **Windows status**: Windows 10/11 (`x64` and `ARM64`) builds are temporarily paused while under development and will be out soon.
 
 ## Platforms
 
