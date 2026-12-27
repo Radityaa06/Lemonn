@@ -87,6 +87,9 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
   -ms-user-select: text !important;
   user-select: text !important;
 }
+
+.dl .btn.is-locked{background:#5b5952;color:#c8c5b8;cursor:not-allowed;pointer-events:none;transform:none;box-shadow:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:230px;opacity:.82}
+.dl .btn.is-locked small{font-size:11px;line-height:1.2;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#dedbd0}
 </style>
 </head>
 <body>
@@ -155,10 +158,10 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
   <h2>Get Lemonn</h2>
   <div class="dl">
     <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip">macOS 14+ (universal)</a>
-    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-x64.exe">Windows 10/11 (x64)</a>
-    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-arm64.exe">Windows 11 (ARM64)</a>
+    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 10/11 (x64)<small>In development</small></a>
+    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 11 (ARM64)<small>In development</small></a>
   </div>
-  <p>First launch: on macOS, right-click the app and choose Open. On Windows, click “More info”, then “Run anyway”.</p>
+  <p>Windows versions are currently under development. Only the macOS download is available.</p>
 </div></section>
 
 <footer class="wrap">© 2026 Jyothi Raditya C. All rights reserved. <a href="https://github.com/Radityaa06/Lemonn">View on GitHub</a></footer>
