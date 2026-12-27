@@ -1,0 +1,40 @@
+name: Build macOS Universal (arm64 + x86_64)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "macos/**"
+      - ".github/workflows/build-macos.yml"
+  pull_request:
+    paths:
+      - "macos/**"
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Swift tests
+        run: swift test
+
+      - name: Build Universal Lemonn.app (arm64 + x86_64)
+        run: |
+          chmod +x scripts/build-app.sh
+          ./scripts/build-app.sh
+          lipo -archs dist/Lemonn.app/Contents/MacOS/Lemonn
+          codesign --verify --deep --strict dist/Lemonn.app
+          cd dist && ditto -c -k --keepParent Lemonn.app Lemonn-macOS-universal.zip
+
+      - name: Upload macOS Universal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lemonn-macOS-universal
+          path: macos/dist/Lemonn-macOS-universal.zip

@@ -1,0 +1,337 @@
+import AppKit
+import SwiftUI
+
+struct RadialWedgeShape: Shape {
+    let innerRadius: CGFloat
+    let outerRadius: CGFloat
+    let startAngle: Angle
+    let endAngle: Angle
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.addArc(center: center, radius: outerRadius, startAngle: startAngle, endAngle: endAngle, clockwise: false)
+        path.addArc(center: center, radius: innerRadius, startAngle: endAngle, endAngle: startAngle, clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct RadialWheelView: View {
+    @ObservedObject var appState: AppState
+    let onSelectRecipe: (ConversionRecipe) -> Void
+    let onCancel: () -> Void
+
+    private let wheelSize: CGFloat = 340
+
+    private var recipes: [ConversionRecipe] {
+        let urls = appState.radialPreviewURLs
+        return CapabilityResolver.resolveWheelItems(
+            for: urls,
+            mode: appState.radialMode,
+            page: appState.radialPage,
+            folder: appState.radialFolder
+        )
+    }
+
+    private var selectedRecipe: ConversionRecipe? {
+        guard let idx = appState.radialSelectedIndex, recipes.indices.contains(idx) else { return nil }
+        return recipes[idx]
+    }
+
+    private var modeAccent: Color {
+        switch appState.radialMode {
+        case .convert: return Color.lemonAccent
+        case .tools: return Color(red: 0.25, green: 0.85, blue: 0.96)
+        case .actions: return Color(red: 0.34, green: 0.88, blue: 0.52)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            // Frosted circular glass backing
+            VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
+                .frame(width: RadialGeometry.outerRadius * 2 + 16, height: RadialGeometry.outerRadius * 2 + 16)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .fill(Color.black.opacity(0.46))
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.32), modeAccent.opacity(0.40), Color.white.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.5
+                        )
+                )
+                .shadow(color: .black.opacity(0.42), radius: 26, y: 10)
+
+            // Wedge slices
+            ForEach(Array(recipes.enumerated()), id: \.element.id) { idx, recipe in
+                let angles = RadialGeometry.angleRange(for: idx, count: recipes.count)
+                let isSelected = appState.radialSelectedIndex == idx
+                let mid = RadialGeometry.midpoint(
+                    for: idx,
+                    count: recipes.count,
+                    radius: (RadialGeometry.innerRadius + RadialGeometry.outerRadius) / 2.0 + 1,
+                    center: CGPoint(x: wheelSize / 2, y: wheelSize / 2)
+                )
+
+                ZStack {
+                    RadialWedgeShape(
+                        innerRadius: RadialGeometry.innerRadius + 4,
+                        outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 6 : RadialGeometry.outerRadius,
+                        startAngle: .degrees(angles.startDeg),
+                        endAngle: .degrees(angles.endDeg)
+                    )
+                    .fill(wedgeFill(isSelected: isSelected, enabled: recipe.isEnabled))
+                    .overlay(
+                        RadialWedgeShape(
+                            innerRadius: RadialGeometry.innerRadius + 4,
+                            outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 6 : RadialGeometry.outerRadius,
+                            startAngle: .degrees(angles.startDeg),
+                            endAngle: .degrees(angles.endDeg)
+                        )
+                        .stroke(
+                            isSelected && recipe.isEnabled ? Color.white.opacity(0.85) : Color.white.opacity(0.12),
+                            lineWidth: isSelected ? 1.8 : 0.8
+                        )
+                    )
+                    .animation(.easeOut(duration: 0.10), value: isSelected)
+
+                    VStack(spacing: 3) {
+                        Image(systemName: recipe.systemImage)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(iconColor(isSelected: isSelected, enabled: recipe.isEnabled))
+                        Text(recipe.title)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(labelColor(isSelected: isSelected, enabled: recipe.isEnabled))
+                            .lineLimit(1)
+                    }
+                    .frame(width: 68)
+                    .position(mid)
+                }
+                .contentShape(
+                    RadialWedgeShape(
+                        innerRadius: RadialGeometry.innerRadius + 4,
+                        outerRadius: RadialGeometry.outerRadius + 6,
+                        startAngle: .degrees(angles.startDeg),
+                        endAngle: .degrees(angles.endDeg)
+                    )
+                )
+                .onTapGesture {
+                    if recipe.isEnabled {
+                        onSelectRecipe(recipe)
+                    }
+                }
+                .accessibilityLabel(Text("\(recipe.title), \(recipe.subtitle)"))
+            }
+
+            // Center Hub
+            centerHub
+        }
+        .frame(width: wheelSize, height: wheelSize)
+    }
+
+    private var centerHub: some View {
+        VStack(spacing: 4) {
+            if let selected = selectedRecipe {
+                Image(systemName: selected.systemImage)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(selected.isEnabled ? modeAccent : .red)
+                Text(selected.title)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(selected.disabledReason ?? selected.subtitle)
+                    .font(.system(size: 9))
+                    .foregroundStyle(selected.isEnabled ? Color.white.opacity(0.78) : Color.lemonAccent)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 84)
+            } else {
+                Image(systemName: appState.radialMode.systemImage)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(modeAccent)
+                Text(appState.radialMode.rawValue)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(centerSummary)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
+                    .frame(width: 86)
+            }
+        }
+        .frame(width: RadialGeometry.innerRadius * 2 - 4, height: RadialGeometry.innerRadius * 2 - 4)
+        .background(
+            Circle()
+                .fill(Color(white: 0.11).opacity(0.92))
+                .overlay(Circle().strokeBorder(modeAccent.opacity(0.78), lineWidth: 1.5))
+        )
+        .onTapGesture {
+            if appState.radialFolder != nil {
+                appState.radialFolder = nil
+                appState.radialPage = 0
+                appState.radialSelectedIndex = nil
+            } else if appState.radialPreviewURLs.isEmpty {
+                appState.openFilePicker()
+            } else {
+                onCancel()
+            }
+        }
+        .help("Click center to go back / pick file. Press ⇧⌘ / ⇧⌥ / ⇧⌃ to switch sections, Esc to close.")
+    }
+
+    private var centerSummary: String {
+        if let folder = appState.radialFolder {
+            if appState.radialMode == .actions {
+                switch folder {
+                case .image: return "Share"
+                case .pdf: return "Copy"
+                case .document: return "Organize"
+                case .video: return "System"
+                default: return folder.rawValue
+                }
+            }
+            return folder.rawValue
+        }
+        let urls = appState.radialPreviewURLs
+        if urls.isEmpty { return "Pick Category" }
+        if urls.count == 1 { return urls[0].lastPathComponent }
+        return "\(urls.count) files"
+    }
+
+    private func wedgeFill(isSelected: Bool, enabled: Bool) -> AnyShapeStyle {
+        if !enabled {
+            return AnyShapeStyle(Color.white.opacity(0.05))
+        }
+        if isSelected {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [modeAccent, modeAccent.opacity(0.82)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+        return AnyShapeStyle(Color.white.opacity(0.11))
+    }
+
+    private func iconColor(isSelected: Bool, enabled: Bool) -> Color {
+        if !enabled { return .white.opacity(0.32) }
+        return isSelected ? Color.black.opacity(0.88) : modeAccent
+    }
+
+    private func labelColor(isSelected: Bool, enabled: Bool) -> Color {
+        if !enabled { return .white.opacity(0.42) }
+        return isSelected ? Color.black.opacity(0.92) : .white
+    }
+}
+
+/// Compact floating pill shown after a Circle conversion completes so users can drag out the result immediately.
+struct CircleResultToastView: View {
+    @ObservedObject var appState: AppState
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                if appState.isConverting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if appState.quickErrorMessage != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color.lemonAccent)
+                }
+
+                Text(toastTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+
+                Spacer()
+
+                Button {
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let err = appState.quickErrorMessage {
+                Text(err)
+                    .font(.caption2)
+                    .foregroundStyle(Color.red.opacity(0.95))
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if !appState.isConverting && !appState.recentQuickOutputs.isEmpty {
+                DragOutFileView(
+                    urls: appState.recentQuickOutputs,
+                    label: appState.recentQuickOutputs.count == 1
+                        ? appState.recentQuickOutputs[0].lastPathComponent
+                        : "\(appState.recentQuickOutputs.count) converted files",
+                    subtitle: "Drag out to Finder, Mail, or any app"
+                )
+                .frame(height: 44)
+
+                HStack {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting(appState.recentQuickOutputs)
+                    } label: {
+                        Label("Reveal in Finder", systemImage: "folder")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.lemonAccent)
+                    .foregroundStyle(Color.black)
+
+                    Spacer()
+
+                    Button("Done") {
+                        onDismiss()
+                    }
+                    .font(.caption)
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 286)
+        .background(
+            VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.black.opacity(0.55))
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(
+                    appState.quickErrorMessage != nil ? Color.red.opacity(0.6) : Color.lemonAccent.opacity(0.65),
+                    lineWidth: 1.4
+                )
+        )
+        .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+    }
+
+    private var toastTitle: String {
+        if appState.isConverting {
+            return appState.quickStatusMessage ?? "Converting..."
+        }
+        if appState.quickErrorMessage != nil {
+            return "Conversion failed"
+        }
+        return "Converted with Lemonn"
+    }
+}

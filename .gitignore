@@ -1,0 +1,23 @@
+# macOS / SwiftPM
+macos/.build/
+macos/dist/
+macos/.swiftpm/
+*.app/
+*.dmg
+*.dSYM/
+
+# Windows / Python / PyInstaller
+windows/build/
+windows/dist/
+windows/*.egg-info/
+**/__pycache__/
+*.py[cod]
+*.spec.bak
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/

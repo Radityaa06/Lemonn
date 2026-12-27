@@ -1,0 +1,205 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        Task { @MainActor in
+            AppState.shared.startDragMonitor()
+            if !AppState.shared.hasCompletedOnboarding {
+                // First-time launch: show Introduction & Instructions before opening the Circle
+                AppState.shared.showOnboarding(startingAt: .intro)
+            } else {
+                // Returning launch: open ONLY the pure borderless Circle controller
+                AppState.shared.showRadialWheelCenteredOnScreen(mode: .convert)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in
+            if AppState.shared.isOnboardingVisible {
+                AppState.shared.showOnboarding(startingAt: AppState.shared.onboardingStep)
+            } else if !AppState.shared.isRadialWheelVisible {
+                AppState.shared.showRadialWheelCenteredOnScreen(mode: AppState.shared.radialMode)
+            }
+        }
+        return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            AppState.shared.radialPreviewURLs = urls
+            AppState.shared.showRadialWheelCenteredOnScreen(mode: .convert, urls: urls)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
+@main
+struct LemonnApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var appState = AppState.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Scene {
+        // Pure Menu Bar controller (shows the concise instruction card & shortcuts)
+        MenuBarExtra("Lemonn", systemImage: "circle.grid.cross.fill") {
+            MenuBarPopoverView(
+                appState: appState,
+                onOpenCircle: {
+                    appState.showRadialWheelCenteredOnScreen(mode: appState.radialMode)
+                },
+                onOpenStudio: {
+                    appState.openStudioWindowAction = { openWindow(id: "studio") }
+                    appState.showStudioWindow()
+                }
+            )
+        }
+        .menuBarExtraStyle(.window)
+
+        // Optional Batch & Editors window — only opened if explicitly clicked from Menu Bar
+        Window("Lemonn Batch & Editors", id: "studio") {
+            StudioContentView(appState: appState)
+                .frame(minWidth: 880, minHeight: 560)
+        }
+
+        Settings {
+            SettingsView(appState: appState)
+        }
+    }
+}
+
+struct StudioContentView: View {
+    @ObservedObject var appState: AppState
+
+    var body: some View {
+        HSplitView {
+            DropZoneView(appState: appState)
+                .frame(minWidth: 480)
+
+            OptionsPanelView(appState: appState)
+                .frame(minWidth: 320, maxWidth: 420)
+        }
+    }
+}
+
+struct MenuBarPopoverView: View {
+    @ObservedObject var appState: AppState
+    let onOpenCircle: () -> Void
+    let onOpenStudio: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "circle.grid.cross.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.lemonAccent)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Lemonn")
+                        .font(.headline)
+                    Text("Press \(appState.globalHotkeyPreset.shortBadge) anywhere")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    onOpenCircle()
+                } label: {
+                    Text(appState.isRadialWheelVisible ? "Active" : "Circle")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.black)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.lemonAccent)
+                .controlSize(.small)
+            }
+
+            // Shift-guarded section switches (no accidental triggers during normal Cmd/Opt/Ctrl shortcuts)
+            HStack(spacing: 8) {
+                shortcutBadge("⇧ + ⌘", label: "Convert", color: Color.lemonAccent) {
+                    appState.showRadialWheelCenteredOnScreen(mode: .convert)
+                }
+                shortcutBadge("⇧ + ⌥", label: "Tools", color: Color(red: 0.25, green: 0.85, blue: 0.96)) {
+                    appState.showRadialWheelCenteredOnScreen(mode: .tools)
+                }
+                shortcutBadge("⇧ + ⌃", label: "Actions", color: Color(red: 0.34, green: 0.88, blue: 0.52)) {
+                    appState.showRadialWheelCenteredOnScreen(mode: .actions)
+                }
+            }
+
+            if !appState.jobHistory.isEmpty {
+                Divider()
+                Text("Recent")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(appState.jobHistory.prefix(4)) { entry in
+                    HStack {
+                        Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(entry.succeeded ? Color.lemonAccent : .red)
+                            .font(.caption)
+                        Text("\(entry.operation) (\(entry.itemCount) • .\(entry.fileExtension))")
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(entry.formattedTime)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Divider()
+
+            HStack {
+                SettingsLink {
+                    Text("Settings...")
+                }
+                .buttonStyle(.borderless)
+                Text("•")
+                    .foregroundStyle(.tertiary)
+                Button("Guide...") {
+                    appState.showOnboarding(startingAt: .intro)
+                }
+                .buttonStyle(.borderless)
+                Text("•")
+                    .foregroundStyle(.tertiary)
+                Button("Batch...") {
+                    onOpenStudio()
+                }
+                .buttonStyle(.borderless)
+                Spacer()
+                Button("Quit Lemonn") {
+                    NSApp.terminate(nil)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+        }
+        .padding(14)
+        .frame(width: 292)
+    }
+
+    private func shortcutBadge(_ keys: String, label: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(keys)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(color)
+                Text(label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(color.opacity(0.14))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+}

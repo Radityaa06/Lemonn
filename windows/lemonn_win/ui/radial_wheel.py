@@ -1,0 +1,353 @@
+"""Borderless translucent Radial Circle overlay for Windows 10/11 (Qt 6 / PySide6)."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Callable, Optional
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QWidget, QApplication
+
+from lemonn_win.infrastructure.platform_win import get_modifier_state
+from lemonn_win.models import (
+    AppSettings,
+    ConversionRecipe,
+    FileCategory,
+    RadialMode,
+    resolve_wheel_items,
+)
+from lemonn_win.ui import radial_geometry as rg
+
+
+class RadialWheelWidget(QWidget):
+    """Pure Circle-only translucent overlay matching Lemonn for macOS."""
+
+    recipe_triggered = Signal(object, list)  # (ConversionRecipe, list[Path])
+
+    WHEEL_SIZE = 340
+
+    def __init__(self, settings_getter: Callable[[], AppSettings], parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._settings_getter = settings_getter
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAcceptDrops(True)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.resize(self.WHEEL_SIZE, self.WHEEL_SIZE)
+
+        self.mode: RadialMode = RadialMode.CONVERT
+        self.folder: Optional[FileCategory] = None
+        self.page: int = 0
+        self.selected_index: Optional[int] = None
+        self.preview_paths: list[Path] = []
+        self._status_text: str = ""
+
+        # Poll Shift-guarded Windows modifiers while visible (Shift+Ctrl, Shift+Alt, Shift+Win)
+        self._mod_timer = QTimer(self)
+        self._mod_timer.setInterval(45)
+        self._mod_timer.timeout.connect(self._poll_section_modifiers)
+
+    def current_recipes(self) -> list[ConversionRecipe]:
+        return resolve_wheel_items(self.mode, self.folder, self.page)
+
+    def show_at_cursor(self, mode: RadialMode = RadialMode.CONVERT, paths: Optional[list[Path]] = None) -> None:
+        from PySide6.QtGui import QCursor
+
+        self.mode = mode
+        self.folder = None
+        self.page = 0
+        self.selected_index = None
+        self.preview_paths = list(paths or [])
+        pos = QCursor.pos()
+        screen = QApplication.screenAt(pos) or QApplication.primaryScreen()
+        geo = screen.availableGeometry()
+        x = max(geo.left() + 8, min(geo.right() - self.WHEEL_SIZE - 8, pos.x() - self.WHEEL_SIZE // 2))
+        y = max(geo.top() + 8, min(geo.bottom() - self.WHEEL_SIZE - 8, pos.y() - self.WHEEL_SIZE // 2))
+        self.move(x, y)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+        self._mod_timer.start()
+        self.update()
+
+    def show_centered(self, mode: RadialMode = RadialMode.CONVERT, paths: Optional[list[Path]] = None) -> None:
+        self.mode = mode
+        self.folder = None
+        self.page = 0
+        self.selected_index = None
+        self.preview_paths = list(paths or [])
+        screen = QApplication.primaryScreen()
+        geo = screen.availableGeometry()
+        self.move(geo.center().x() - self.WHEEL_SIZE // 2, geo.center().y() - self.WHEEL_SIZE // 2)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+        self._mod_timer.start()
+        self.update()
+
+    def dismiss(self) -> None:
+        self._mod_timer.stop()
+        self.selected_index = None
+        self.hide()
+
+    def _poll_section_modifiers(self) -> None:
+        if not self.isVisible():
+            self._mod_timer.stop()
+            return
+        state = get_modifier_state()
+        if not state["shift"]:
+            return
+        settings = self._settings_getter()
+        next_mode: Optional[RadialMode] = None
+        if state.get(settings.convert_modifier):
+            next_mode = RadialMode.CONVERT
+        elif state.get(settings.tools_modifier):
+            next_mode = RadialMode.TOOLS
+        elif state.get(settings.actions_modifier):
+            next_mode = RadialMode.ACTIONS
+        if next_mode is not None and next_mode != self.mode:
+            self.mode = next_mode
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+
+    # ---- Painting ----
+
+    @staticmethod
+    def wedge_path(cx: float, cy: float, inner_r: float, outer_r: float, start_deg: float, end_deg: float) -> QPainterPath:
+        path = QPainterPath()
+        outer_rect = QRectF(cx - outer_r, cy - outer_r, outer_r * 2, outer_r * 2)
+        inner_rect = QRectF(cx - inner_r, cy - inner_r, inner_r * 2, inner_r * 2)
+        span = end_deg - start_deg
+        # Qt uses counter-clockwise positive angles where 0° is 3 o'clock
+        qt_start = -start_deg
+        qt_span = -span
+        path.arcMoveTo(outer_rect, qt_start)
+        path.arcTo(outer_rect, qt_start, qt_span)
+        path.arcTo(inner_rect, qt_start + qt_span, -qt_span)
+        path.closeSubpath()
+        return path
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        cx = self.WHEEL_SIZE / 2.0
+        cy = self.WHEEL_SIZE / 2.0
+        accent = QColor(self.mode.accent_hex)
+
+        # Frosted obsidian circular backing
+        outer_bg = rg.OUTER_RADIUS + 8
+        painter.setPen(QPen(QColor(255, 255, 255, 42), 1.4))
+        painter.setBrush(QColor(18, 18, 22, 232))
+        painter.drawEllipse(QPointF(cx, cy), outer_bg, outer_bg)
+
+        recipes = self.current_recipes()
+        for idx, recipe in enumerate(recipes):
+            is_sel = self.selected_index == idx
+            s_deg, e_deg = rg.angle_range(idx, len(recipes))
+            outer_r = rg.OUTER_RADIUS + (5.0 if is_sel else 0.0)
+            path = self.wedge_path(cx, cy, rg.INNER_RADIUS + 4.0, outer_r, s_deg, e_deg)
+
+            if is_sel:
+                painter.setBrush(accent)
+                painter.setPen(QPen(QColor(255, 255, 255, 210), 1.5))
+                fg = QColor(12, 12, 14)
+                sub_fg = QColor(12, 12, 14, 210)
+            else:
+                painter.setBrush(QColor(255, 255, 255, 16))
+                painter.setPen(QPen(QColor(255, 255, 255, 28), 0.9))
+                fg = QColor(245, 245, 247)
+                sub_fg = accent
+
+            painter.drawPath(path)
+
+            mx, my = rg.midpoint(idx, len(recipes), (rg.INNER_RADIUS + rg.OUTER_RADIUS) / 2.0 + 1.0, cx, cy)
+            painter.setPen(sub_fg)
+            painter.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+            painter.drawText(QRectF(mx - 34, my - 18, 68, 18), Qt.AlignmentFlag.AlignCenter, recipe.icon)
+
+            painter.setPen(fg)
+            painter.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
+            painter.drawText(QRectF(mx - 38, my + 2, 76, 18), Qt.AlignmentFlag.AlignCenter, recipe.title)
+
+        # Center hub
+        painter.setBrush(QColor(14, 14, 17, 245))
+        painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 170), 1.4))
+        painter.drawEllipse(QPointF(cx, cy), rg.INNER_RADIUS, rg.INNER_RADIUS)
+
+        center_title = self.mode.title
+        center_sub = ""
+        if self.folder is not None:
+            folder_names = {
+                FileCategory.IMAGE: "Images" if self.mode == RadialMode.CONVERT else "Image",
+                FileCategory.PDF: "Copy" if self.mode == RadialMode.ACTIONS else "PDF",
+                FileCategory.DOCUMENT: "Organize" if self.mode == RadialMode.ACTIONS else "Docs",
+                FileCategory.VIDEO: "System" if self.mode == RadialMode.ACTIONS else "Video",
+                FileCategory.AUDIO: "Audio",
+                FileCategory.ARCHIVE: "Privacy" if self.mode == RadialMode.TOOLS else "Archives",
+            }
+            center_sub = folder_names.get(self.folder, self.folder.display_name)
+        if self.selected_index is not None and 0 <= self.selected_index < len(recipes):
+            center_title = recipes[self.selected_index].title
+
+        painter.setPen(QColor(255, 255, 255))
+        painter.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+        if center_sub:
+            painter.drawText(QRectF(cx - 46, cy - 16, 92, 18), Qt.AlignmentFlag.AlignCenter, center_title)
+            painter.setPen(accent)
+            painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Medium))
+            painter.drawText(QRectF(cx - 46, cy + 2, 92, 16), Qt.AlignmentFlag.AlignCenter, center_sub)
+        else:
+            painter.drawText(QRectF(cx - 46, cy - 10, 92, 20), Qt.AlignmentFlag.AlignCenter, center_title)
+
+    # ---- Pointer / Drag-Drop / Keyboard ----
+
+    def _update_hit(self, x: float, y: float) -> None:
+        recipes = self.current_recipes()
+        idx = rg.segment_index(x, y, self.WHEEL_SIZE / 2.0, self.WHEEL_SIZE / 2.0, len(recipes))
+        if idx != self.selected_index:
+            self.selected_index = idx
+            self.update()
+
+    def _activate_recipe(self, recipe: ConversionRecipe, paths: list[Path]) -> None:
+        if recipe.engine == "page_nav":
+            self.page = int(recipe.target or 0)
+            self.selected_index = None
+            self.update()
+            return
+        if recipe.engine == "folder_back":
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+            return
+        if recipe.engine == "folder_enter":
+            if paths and recipe.target:
+                self.dismiss()
+                self.recipe_triggered.emit(recipe, paths)
+                return
+            self.folder = recipe.folder
+            self.page = 0
+            self.selected_index = None
+            self.update()
+            return
+        self.dismiss()
+        self.recipe_triggered.emit(recipe, paths)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self._update_hit(event.position().x(), event.position().y())
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.RightButton:
+            self.dismiss()
+            return
+        self._update_hit(event.position().x(), event.position().y())
+        dist = math.hypot(event.position().x() - self.WHEEL_SIZE / 2.0, event.position().y() - self.WHEEL_SIZE / 2.0)
+        if dist < rg.INNER_RADIUS:
+            if self.folder is not None:
+                self.folder = None
+                self.page = 0
+                self.selected_index = None
+                self.update()
+            else:
+                self.dismiss()
+            return
+        recipes = self.current_recipes()
+        if self.selected_index is not None and 0 <= self.selected_index < len(recipes):
+            self._activate_recipe(recipes[self.selected_index], self.preview_paths)
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+            self.preview_paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
+            self._update_hit(event.position().x(), event.position().y())
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+            self._update_hit(event.position().x(), event.position().y())
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802
+        self.selected_index = None
+        self.update()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        urls = event.mimeData().urls()
+        paths = [Path(u.toLocalFile()) for u in urls if u.isLocalFile()]
+        self._update_hit(event.position().x(), event.position().y())
+        recipes = self.current_recipes()
+        if self.selected_index is not None and 0 <= self.selected_index < len(recipes):
+            event.acceptProposedAction()
+            self._activate_recipe(recipes[self.selected_index], paths)
+        else:
+            self.dismiss()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        key = event.key()
+        recipes = self.current_recipes()
+        if key == Qt.Key.Key_Escape:
+            if self.folder is not None:
+                self.folder = None
+                self.page = 0
+                self.selected_index = None
+                self.update()
+            else:
+                self.dismiss()
+        elif key == Qt.Key.Key_Backspace:
+            if self.folder is not None:
+                self.folder = None
+                self.page = 0
+                self.selected_index = None
+                self.update()
+        elif key == Qt.Key.Key_1:
+            self.mode = RadialMode.CONVERT
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+        elif key == Qt.Key.Key_2:
+            self.mode = RadialMode.TOOLS
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+        elif key == Qt.Key.Key_3:
+            self.mode = RadialMode.ACTIONS
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+        elif key == Qt.Key.Key_Tab:
+            order = [RadialMode.CONVERT, RadialMode.TOOLS, RadialMode.ACTIONS]
+            self.mode = order[(order.index(self.mode) + 1) % len(order)]
+            self.folder = None
+            self.page = 0
+            self.selected_index = None
+            self.update()
+        elif key in (Qt.Key.Key_M, Qt.Key.Key_Space):
+            self.page += 1
+            self.selected_index = None
+            self.update()
+        elif key in (Qt.Key.Key_Left, Qt.Key.Key_Up) and recipes:
+            cur = 0 if self.selected_index is None else self.selected_index
+            self.selected_index = (cur - 1) % len(recipes)
+            self.update()
+        elif key in (Qt.Key.Key_Right, Qt.Key.Key_Down) and recipes:
+            cur = -1 if self.selected_index is None else self.selected_index
+            self.selected_index = (cur + 1) % len(recipes)
+            self.update()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and recipes:
+            if self.selected_index is not None and 0 <= self.selected_index < len(recipes):
+                self._activate_recipe(recipes[self.selected_index], self.preview_paths)
+        else:
+            super().keyPressEvent(event)

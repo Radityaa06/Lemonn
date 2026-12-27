@@ -1,0 +1,11 @@
+# Core GUI & offline processing dependencies for Windows 10/11 (x64, ARM64, x86)
+PySide6>=6.7.0
+Pillow>=10.4.0
+pypdf>=4.3.0
+pymupdf>=1.24.0
+send2trash>=1.8.3
+
+# Optional extras (unlock QR reading & AI background removal offline):
+# opencv-python-headless>=4.10.0
+# rembg>=2.0.57
+# onnxruntime>=1.18.0
