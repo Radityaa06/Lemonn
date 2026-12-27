@@ -10,6 +10,8 @@
   <sub>Developed by <strong>Jyothi Raditya C</strong> · © 2026 All rights reserved.</sub>
 </p>
 
+<p align="center"><strong>Website:</strong> <a href="https://lemonn-p56s.onrender.com">https://lemonn-p56s.onrender.com</a></p>
+
 ## Direct Downloads (Latest Release)
 
 | Platform | Architecture | Direct Download |
