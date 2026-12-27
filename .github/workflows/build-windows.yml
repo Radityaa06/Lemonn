@@ -61,13 +61,12 @@ jobs:
             windows/dist/Lemonn-${{ matrix.arch }}.exe
             windows/dist/LemonnSetup-${{ matrix.arch }}.exe
 
-      - name: Upload Windows ${{ matrix.arch }} binary to Release
+      - name: Upload Windows ${{ matrix.arch }} installer to Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.1.0' }}
         run: |
-          $files = Get-ChildItem -Path "dist" -Filter "*-${{ matrix.arch }}.exe" | ForEach-Object { $_.FullName }
-          if ($files.Count -gt 0) {
-            gh release upload "$env:TAG" $files --clobber
+          if (Test-Path "dist/LemonnSetup-${{ matrix.arch }}.exe") {
+            gh release upload "$env:TAG" "dist/LemonnSetup-${{ matrix.arch }}.exe" --clobber
           }

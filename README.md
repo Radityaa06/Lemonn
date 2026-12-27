@@ -11,11 +11,11 @@
 
 ## Direct Downloads (Latest Release)
 
-| Platform | Architecture | Installer | Portable |
-|---|---|---|---|
-| **macOS 14+** (Apple Silicon & Intel) | Universal (`arm64` + `x86_64`) | [**Lemonn-macOS-universal.zip**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip) | — |
-| **Windows 10 / 11** (Standard PC) | `x64` (64-bit) | [**LemonnSetup-x64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-x64.exe) | [**Lemonn-x64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-x64.exe) |
-| **Windows 11 ARM** (Snapdragon / Surface) | `ARM64` | [**LemonnSetup-arm64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-arm64.exe) | [**Lemonn-arm64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-arm64.exe) |
+| Platform | Architecture | Direct Download |
+|---|---|---|
+| **macOS 14+** (Apple Silicon & Intel) | Universal (`arm64` + `x86_64`) | [**Lemonn-macOS-universal.zip**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip) |
+| **Windows 10 / 11** (Standard PC) | `x64` (64-bit) | [**LemonnSetup-x64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-x64.exe) |
+| **Windows 11 ARM** (Snapdragon / Surface) | `ARM64` | [**LemonnSetup-arm64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/LemonnSetup-arm64.exe) |
 
 Browse all versions on the [**Releases page**](https://github.com/Radityaa06/Lemonn/releases).
 
