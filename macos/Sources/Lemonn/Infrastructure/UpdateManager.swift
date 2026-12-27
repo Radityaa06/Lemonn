@@ -39,7 +39,7 @@ final class UpdateManager: ObservableObject {
     private var lastNotifiedTag: String?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.2"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.3"
     }
 
     private init() {
@@ -187,9 +187,15 @@ final class UpdateManager: ObservableObject {
         isDownloading = true
         statusMessage = "Verifying local update..."
         defer { isDownloading = false }
+        let staging = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LemonnLocalUpdate-\(UUID().uuidString)", isDirectory: true)
+        var handoffToUpdater = false
+        defer {
+            if !handoffToUpdater {
+                try? FileManager.default.removeItem(at: staging)
+            }
+        }
         do {
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("LemonnLocalUpdate-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
             let candidateApp: URL
@@ -206,13 +212,17 @@ final class UpdateManager: ObservableObject {
                 throw ConverterError.failedToLoadInput("Unsupported package: \(localURL.lastPathComponent)")
             }
 
-            try await verifyAndSwapApp(newApp: candidateApp, staging: staging, label: localURL.lastPathComponent)
+            handoffToUpdater = try await verifyAndSwapApp(newApp: candidateApp, staging: staging, label: localURL.lastPathComponent)
         } catch {
             statusMessage = "Offline update failed: \(error.localizedDescription)"
         }
     }
 
-    private func verifyAndSwapApp(newApp: URL, staging: URL, label: String) async throws {
+    nonisolated static func shellQuote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+    }
+
+    private func verifyAndSwapApp(newApp: URL, staging: URL, label: String) async throws -> Bool {
         guard FileManager.default.fileExists(atPath: newApp.path) else {
             throw ConverterError.failedToLoadInput("Update package did not contain Lemonn.app.")
         }
@@ -223,10 +233,12 @@ final class UpdateManager: ObservableObject {
             arguments: ["--verify", "--deep", "--strict", newApp.path]
         )
         let plistURL = newApp.appendingPathComponent("Contents/Info.plist")
-        if let data = try? Data(contentsOf: plistURL),
-           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-           let remoteID = plist["CFBundleIdentifier"] as? String,
-           remoteID != SecurityGuard.expectedBundleID {
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let remoteID = plist["CFBundleIdentifier"] as? String else {
+            throw ConverterError.failedToLoadInput("Update package Info.plist missing or unreadable.")
+        }
+        guard remoteID == SecurityGuard.expectedBundleID else {
             throw ConverterError.failedToLoadInput("Update bundle identifier mismatch (\(remoteID)).")
         }
 
@@ -238,23 +250,27 @@ final class UpdateManager: ObservableObject {
         guard FileManager.default.isWritableFile(atPath: targetParent.path) else {
             statusMessage = "Verified — drag Lemonn.app into Applications."
             NSWorkspace.shared.activateFileViewerSelecting([newApp])
-            return
+            return true
         }
 
         statusMessage = "Installing \(label) & restarting..."
         let pid = ProcessInfo.processInfo.processIdentifier
         let scriptPath = staging.appendingPathComponent("apply_update.sh")
+        let qTarget = Self.shellQuote(targetApp.path)
+        let qOld = Self.shellQuote("\(targetApp.path).old")
+        let qNew = Self.shellQuote(newApp.path)
+        let qStaging = Self.shellQuote(staging.path)
         let script = """
         #!/bin/sh
         PID=\(pid)
         while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
-        rm -rf "\(targetApp.path).old"
-        mv "\(targetApp.path)" "\(targetApp.path).old" 2>/dev/null || true
-        cp -R "\(newApp.path)" "\(targetApp.path)"
-        xattr -dr com.apple.quarantine "\(targetApp.path)" 2>/dev/null || true
-        rm -rf "\(targetApp.path).old" "\(staging.path)"
-        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(targetApp.path)" 2>/dev/null || true
-        open "\(targetApp.path)"
+        rm -rf \(qOld)
+        mv \(qTarget) \(qOld) 2>/dev/null || true
+        cp -R \(qNew) \(qTarget)
+        xattr -dr com.apple.quarantine \(qTarget) 2>/dev/null || true
+        rm -rf \(qOld) \(qStaging)
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \(qTarget) 2>/dev/null || true
+        open \(qTarget)
         """
         try script.write(to: scriptPath, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath.path)
@@ -265,6 +281,7 @@ final class UpdateManager: ObservableObject {
         try proc.run()
 
         NSApp.terminate(nil)
+        return true
     }
 
     func presentUpdateAlert(for release: AvailableRelease) {
@@ -292,17 +309,27 @@ final class UpdateManager: ObservableObject {
 
     func downloadAndInstall(_ release: AvailableRelease) async {
         guard let url = release.downloadURL, !isDownloading else { return }
+        guard SecurityGuard.isTrustedUpdateURL(url) else {
+            statusMessage = "Blocked untrusted update source."
+            return
+        }
         isDownloading = true
         statusMessage = "Downloading \(release.tagName)..."
         defer { isDownloading = false }
 
+        let staging = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LemonnUpdate-\(UUID().uuidString)", isDirectory: true)
+        var handoffToUpdater = false
+        defer {
+            if !handoffToUpdater {
+                try? FileManager.default.removeItem(at: staging)
+            }
+        }
+
         do {
             let (tempZip, response) = try await URLSession.shared.download(from: url)
-            guard SecurityGuard.isTrustedUpdateURL(url) else {
-                statusMessage = "Blocked untrusted update source."
-                return
-            }
             if let finalURL = response.url, !SecurityGuard.isTrustedUpdateURL(finalURL) {
+                try? FileManager.default.removeItem(at: tempZip)
                 statusMessage = "Blocked untrusted update redirect."
                 return
             }
@@ -311,8 +338,6 @@ final class UpdateManager: ObservableObject {
                 return
             }
 
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("LemonnUpdate-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
             let zipDest = staging.appendingPathComponent("Lemonn.zip")
@@ -329,7 +354,7 @@ final class UpdateManager: ObservableObject {
                 throw ConverterError.failedToLoadInput("Downloaded archive did not contain Lemonn.app.")
             }
 
-            try await verifyAndSwapApp(newApp: newApp, staging: staging, label: release.tagName)
+            handoffToUpdater = try await verifyAndSwapApp(newApp: newApp, staging: staging, label: release.tagName)
         } catch {
             statusMessage = "Update failed: \(error.localizedDescription)"
         }

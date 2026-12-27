@@ -745,6 +745,94 @@ struct LemonnTests {
         try await OutputVerifier.verify(url: p720Out)
     }
 
+    @Test func regressionFixesEXIFOrientationAudioAndPDFRotation() async throws {
+        let tempDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // 1. EXIF Orientation=6 (300x120 stored -> 120x300 upright) preserved metadata must NOT double-rotate
+        let exifJPG = tempDir.appendingPathComponent("exif6.jpg")
+        let basePNG = tempDir.appendingPathComponent("base.png")
+        try createSamplePNG(at: basePNG, width: 300, height: 120)
+        let baseSrc = try #require(CGImageSourceCreateWithURL(basePNG as CFURL, nil))
+        let baseCG = try #require(CGImageSourceCreateImageAtIndex(baseSrc, 0, nil))
+        let exifDest = try #require(CGImageDestinationCreateWithURL(exifJPG as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(exifDest, baseCG, [
+            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFOrientation: 6]
+        ] as CFDictionary)
+        #expect(CGImageDestinationFinalize(exifDest))
+
+        var preserveOpts = ConversionOptions()
+        preserveOpts.imageFormat = .jpeg
+        preserveOpts.imageStripMetadata = false
+        let outJPG = tempDir.appendingPathComponent("exif6_out.jpg")
+        _ = try await ImageEngine.convertImage(inputURL: exifJPG, outputURL: outJPG, options: preserveOpts)
+        let outSrc = try #require(CGImageSourceCreateWithURL(outJPG as CFURL, nil))
+        let outProps = try #require(CGImageSourceCopyPropertiesAtIndex(outSrc, 0, nil) as? [CFString: Any])
+        #expect((outProps[kCGImagePropertyPixelWidth] as? Int) == 120)
+        #expect((outProps[kCGImagePropertyPixelHeight] as? Int) == 300)
+        let outOrient = (outProps[kCGImagePropertyOrientation] as? Int) ?? 1
+        #expect(outOrient == 1)
+        if let tiff = outProps[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            #expect(((tiff[kCGImagePropertyTIFFOrientation] as? Int) ?? 1) == 1)
+        }
+
+        // 2. Collage handles EXIF-oriented photos cleanly
+        let collageURL = tempDir.appendingPathComponent("exif_collage.png")
+        _ = try VisionEngine.createCollage(imageURLs: [exifJPG, basePNG], outputURL: collageURL)
+        try await OutputVerifier.verify(url: collageURL)
+
+        // 3. PDF negative rotation normalizes to 270; grayscale/compress on rotated PDF swaps upright bounds
+        let rectPDF = tempDir.appendingPathComponent("rect.pdf")
+        var box = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let consumer = try #require(CGDataConsumer(url: rectPDF as CFURL))
+        let pCtx = try #require(CGContext(consumer: consumer, mediaBox: &box, nil))
+        pCtx.beginPDFPage(nil)
+        pCtx.setFillColor(NSColor.systemBlue.cgColor)
+        pCtx.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        pCtx.endPDFPage()
+        pCtx.closePDF()
+
+        var rotOpts = ConversionOptions()
+        rotOpts.pdfAction = .rotate
+        rotOpts.pdfRotationDegrees = -90
+        let rotOuts = try await PDFEngine.processSinglePDF(inputURL: rectPDF, outputDirectory: tempDir, options: rotOpts)
+        let rotDoc = try #require(PDFDocument(url: rotOuts[0]))
+        #expect(rotDoc.page(at: 0)?.rotation == 270)
+
+        var grayOpts = ConversionOptions()
+        grayOpts.pdfAction = .grayscale
+        grayOpts.pdfRenderDPI = 72
+        let grayOuts = try await PDFEngine.processSinglePDF(inputURL: rotOuts[0], outputDirectory: tempDir, options: grayOpts)
+        let grayDoc = try #require(PDFDocument(url: grayOuts[0]))
+        let grayBounds = try #require(grayDoc.page(at: 0)?.bounds(for: .mediaBox))
+        #expect(abs(grayBounds.width - 200) < 2)
+        #expect(abs(grayBounds.height - 400) < 2)
+        // Verify rotated PDF renders with non-blank content filling the swapped upright bounds (no double-rotation crop)
+        let grayThumb = try #require(grayDoc.page(at: 0)?.thumbnail(of: CGSize(width: 100, height: 200), for: .mediaBox))
+        let grayRep = try #require(grayThumb.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        let topSample = try #require(grayRep.colorAt(x: 50, y: 20)?.usingColorSpace(.sRGB))
+        let botSample = try #require(grayRep.colorAt(x: 50, y: 180)?.usingColorSpace(.sRGB))
+        #expect(topSample.redComponent < 0.7) // Blue rendered as darker gray, not blank white (1.0)
+        #expect(botSample.redComponent < 0.7)
+
+        // 4. Stale videoFormat == .extractWAV must NOT break audio -> MP3 conversion via ffmpeg
+        if ExternalTools.shared.ffmpegPath != nil {
+            let wavURL = tempDir.appendingPathComponent("tone.wav")
+            try createSampleWAV(at: wavURL, durationSeconds: 0.4)
+            var staleOpts = ConversionOptions()
+            staleOpts.videoFormat = .extractWAV
+            staleOpts.audioFormat = .mp3
+            let mp3Out = tempDir.appendingPathComponent("stale_test.mp3")
+            _ = try await MediaEngine.convertAudio(inputURL: wavURL, outputURL: mp3Out, options: staleOpts)
+            try await OutputVerifier.verify(url: mp3Out)
+        }
+
+        // 5. UpdateManager shellQuote safety
+        let quoted = UpdateManager.shellQuote("/Applications/My 'App' $1.app")
+        #expect(quoted == "'/Applications/My '\"'\"'App'\"'\"' $1.app'")
+    }
+
     private func createSampleWAV(at url: URL, durationSeconds: Double) throws {
         let sampleRate: Int = 44100
         let numSamples = Int(Double(sampleRate) * durationSeconds)

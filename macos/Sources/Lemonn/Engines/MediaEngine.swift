@@ -383,15 +383,39 @@ struct MediaEngine {
             args.append(contentsOf: ["-map_metadata", "-1"])
         }
 
+        let outExt = outputURL.pathExtension.lowercased()
         if isVideo && options.videoFormat == .gif {
             args.append(contentsOf: ["-vf", "fps=15,scale=720:-1:flags=lanczos", "-loop", "0"])
-        } else if !isVideo && options.videoFormat == .extractWAV {
+        } else if isVideo && (outExt == "mp4" || outExt == "m4v") {
+            if options.videoFormat == .mp4_720p {
+                args.append(contentsOf: ["-vf", "scale='min(1280,iw)':-2"])
+            } else if options.videoFormat == .mp4_1080p {
+                args.append(contentsOf: ["-vf", "scale='min(1920,iw)':-2"])
+            }
+            if options.videoFormat == .mp4HEVC {
+                args.append(contentsOf: ["-c:v", "libx265"])
+            } else {
+                args.append(contentsOf: ["-c:v", "libx264"])
+            }
+            args.append(contentsOf: ["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+        } else if !isVideo && outExt == "wav" {
             args.append(contentsOf: ["-vn", "-acodec", "pcm_s16le"])
         } else if !isVideo {
             args.append("-vn")
+            if outExt == "ogg" {
+                args.append(contentsOf: ["-c:a", "vorbis", "-strict", "-2"])
+            }
         }
 
         args.append(outputURL.path)
+        if !isVideo && outExt == "ogg" {
+            // Prefer libvorbis when compiled into ffmpeg; fall back to native experimental vorbis encoder.
+            var libArgs = Array(args.dropLast(4))
+            libArgs.append(contentsOf: ["-c:a", "libvorbis", outputURL.path])
+            if (try? await ExternalTools.shared.runProcess(executable: ffmpeg, arguments: libArgs)) != nil {
+                return outputURL
+            }
+        }
         _ = try await ExternalTools.shared.runProcess(executable: ffmpeg, arguments: args)
         return outputURL
     }

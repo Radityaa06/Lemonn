@@ -752,16 +752,20 @@ final class AppState: ObservableObject {
             statusBanner = msg
             quickStatusMessage = msg
             quickErrorMessage = msg.lowercased().contains("failed") ? msg : nil
-            jobHistory = JobHistoryStore.shared.append(JobHistoryEntry(
-                id: UUID(),
-                timestamp: Date(),
-                operation: actionKind.rawValue,
-                fileExtension: targetURLs.first?.pathExtension.lowercased() ?? "item",
-                itemCount: targetURLs.count,
-                originalBytes: 0,
-                outputBytes: 0,
-                succeeded: !msg.lowercased().contains("failed")
-            ))
+            // Async custom actions (.removeBG, .ocrToText, .collage) log their final result once finished.
+            let isAsyncCustomAction = (actionKind == .removeBG || actionKind == .ocrToText || actionKind == .collage)
+            if !isAsyncCustomAction {
+                jobHistory = JobHistoryStore.shared.append(JobHistoryEntry(
+                    id: UUID(),
+                    timestamp: Date(),
+                    operation: actionKind.rawValue,
+                    fileExtension: targetURLs.first?.pathExtension.lowercased() ?? "item",
+                    itemCount: targetURLs.count,
+                    originalBytes: 0,
+                    outputBytes: 0,
+                    succeeded: !msg.lowercased().contains("failed")
+                ))
+            }
             return
         }
 
@@ -912,20 +916,21 @@ final class AppState: ObservableObject {
 
     func radialModeForModifiers(_ flags: NSEvent.ModifierFlags) -> RadialMode? {
         guard flags.contains(.shift) else { return nil }
-        if flags.contains(convertModifier.eventFlag) { return .convert }
-        if flags.contains(toolsModifier.eventFlag) { return .tools }
-        if flags.contains(actionsModifier.eventFlag) { return .actions }
+        if convertModifier != .shift && flags.contains(convertModifier.eventFlag) { return .convert }
+        if toolsModifier != .shift && flags.contains(toolsModifier.eventFlag) { return .tools }
+        if actionsModifier != .shift && flags.contains(actionsModifier.eventFlag) { return .actions }
         return nil
     }
 
     private func handleGlobalMouseUp() {
-        if isRadialWheelVisible {
+        let wasDragging = isGlobalDragActive
+        isGlobalDragActive = false
+        hoveredTargetID = nil
+        if wasDragging && isRadialWheelVisible {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
                 self?.dismissRadialWheel()
             }
         }
-        isGlobalDragActive = false
-        hoveredTargetID = nil
     }
 
     nonisolated static func extractFileURLs(from pasteboard: NSPasteboard) -> [URL] {

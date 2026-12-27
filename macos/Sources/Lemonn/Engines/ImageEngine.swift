@@ -121,10 +121,11 @@ struct ImageEngine {
             outputCGImage = finalCGImage
         }
 
-        // Read original metadata only if we are preserving metadata
+        // Read original metadata only if we are preserving metadata; strip orientation & stale dimensions
+        // because loadCIImage already baked EXIF orientation and resize/rotation may have changed size.
         let preservedProperties: CFDictionary? = options.imageStripMetadata
             ? nil
-            : readProperties(from: sourceURL)
+            : readSanitizedProperties(from: sourceURL)
 
         switch options.imageFormat {
         case .pdf:
@@ -224,9 +225,19 @@ struct ImageEngine {
         return CIImage(contentsOf: url)
     }
 
-    private static func readProperties(from url: URL) -> CFDictionary? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+    private static func readSanitizedProperties(from url: URL) -> CFDictionary? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              var props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        props.removeValue(forKey: kCGImagePropertyPixelWidth)
+        props.removeValue(forKey: kCGImagePropertyPixelHeight)
+        props[kCGImagePropertyOrientation] = 1
+        if var tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            props[kCGImagePropertyTIFFDictionary] = tiff
+        }
+        return props as CFDictionary
     }
 
     private static func resizeToSquareIcon(ciImage: CIImage, size: Int) -> CIImage {

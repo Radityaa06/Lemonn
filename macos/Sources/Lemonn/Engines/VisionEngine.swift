@@ -161,7 +161,16 @@ struct VisionEngine {
         for (index, url) in imageURLs.enumerated() {
             autoreleasepool {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let cgImg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+                      let rawCG = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+                let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+                var ci = CIImage(cgImage: rawCG)
+                if let orientVal = props?[kCGImagePropertyOrientation] as? Int32, orientVal != 1 {
+                    ci = ci.oriented(forExifOrientation: orientVal)
+                    if ci.extent.origin != .zero {
+                        ci = ci.transformed(by: CGAffineTransform(translationX: -ci.extent.origin.x, y: -ci.extent.origin.y))
+                    }
+                }
+                guard let cgImg = ciContext.createCGImage(ci, from: ci.extent) else { return }
                 let col = index % cols
                 let row = (rows - 1) - (index / cols) // Top-to-bottom ordering
                 let x = gap + CGFloat(col) * (cellSize + gap)

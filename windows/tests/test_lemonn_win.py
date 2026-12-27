@@ -226,7 +226,7 @@ class LemonnWindowsTests(unittest.TestCase):
         from lemonn_win.engines import coordinator
         from lemonn_win.models import ConversionOptions
 
-        self.assertEqual(__version__, "1.0.2")
+        self.assertEqual(__version__, "1.0.3")
         valid_engines = {"folder_enter", "folder_back", "page_nav", "image", "pdf", "document", "video", "audio", "archive", "tool", "action"}
 
         # Audit every single section, folder, page, and recipe ID

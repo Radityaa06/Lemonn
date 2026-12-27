@@ -48,21 +48,27 @@ struct SettingsView: View {
             }
 
             Section("Circle Drag Controls") {
+                let sectionModifierChoices = DragModifierChoice.allCases.filter { $0 != .shift }
                 Toggle("Enable Circle on Modifier + Drag", isOn: $appState.enableModifierDragWheel)
                 Picker("Convert Circle", selection: $appState.convertModifier) {
-                    ForEach(DragModifierChoice.allCases) { choice in
+                    ForEach(sectionModifierChoices) { choice in
                         Text(choice.rawValue).tag(choice)
                     }
                 }
                 Picker("Tools Circle", selection: $appState.toolsModifier) {
-                    ForEach(DragModifierChoice.allCases) { choice in
+                    ForEach(sectionModifierChoices) { choice in
                         Text(choice.rawValue).tag(choice)
                     }
                 }
                 Picker("Actions Circle", selection: $appState.actionsModifier) {
-                    ForEach(DragModifierChoice.allCases) { choice in
+                    ForEach(sectionModifierChoices) { choice in
                         Text(choice.rawValue).tag(choice)
                     }
+                }
+                if Set([appState.convertModifier, appState.toolsModifier, appState.actionsModifier]).count < 3 {
+                    Label("Each section should use a different modifier key (Command, Option, Control).", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
                 Text("Hold Shift while dragging any file in Finder to open the Circle. Inside the Circle, press Shift + Command (Convert), Shift + Option (Tools), or Shift + Control (Actions). Press Escape to cancel.")
                     .font(.caption)

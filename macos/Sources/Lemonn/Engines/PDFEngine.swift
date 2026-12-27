@@ -177,7 +177,7 @@ struct PDFEngine {
         case .rotate:
             for idx in 0..<doc.pageCount {
                 if let page = doc.page(at: idx) {
-                    page.rotation = (page.rotation + options.pdfRotationDegrees) % 360
+                    page.rotation = ((page.rotation + options.pdfRotationDegrees) % 360 + 360) % 360
                 }
             }
             let outURL = ExternalTools.makeUniqueOutputURL(
@@ -278,7 +278,11 @@ struct PDFEngine {
         for i in 0..<doc.pageCount {
             try autoreleasepool {
                 guard let page = doc.page(at: i) else { return }
-                let bounds = page.bounds(for: .mediaBox)
+                let rawBounds = page.bounds(for: .mediaBox)
+                let rot = ((page.rotation % 360) + 360) % 360
+                let bounds = (rot == 90 || rot == 270)
+                    ? CGRect(x: 0, y: 0, width: rawBounds.height, height: rawBounds.width)
+                    : CGRect(x: 0, y: 0, width: rawBounds.width, height: rawBounds.height)
                 let pixelW = max(1, Int(bounds.width * scale))
                 let pixelH = max(1, Int(bounds.height * scale))
 
@@ -414,7 +418,11 @@ struct PDFEngine {
         for i in 0..<doc.pageCount {
             autoreleasepool {
                 guard let page = doc.page(at: i) else { return }
-                var pageBounds = page.bounds(for: .mediaBox)
+                let rawBounds = page.bounds(for: .mediaBox)
+                let rot = ((page.rotation % 360) + 360) % 360
+                var pageBounds = (rot == 90 || rot == 270)
+                    ? CGRect(x: 0, y: 0, width: rawBounds.height, height: rawBounds.width)
+                    : CGRect(x: 0, y: 0, width: rawBounds.width, height: rawBounds.height)
                 let pxW = max(1, Int(pageBounds.width * scale))
                 let pxH = max(1, Int(pageBounds.height * scale))
 
@@ -439,6 +447,7 @@ struct PDFEngine {
                 bitmapCtx.setFillColor(grayscale ? CGColor(gray: 1.0, alpha: 1.0) : NSColor.white.cgColor)
                 bitmapCtx.fill(CGRect(x: 0, y: 0, width: pxW, height: pxH))
                 bitmapCtx.scaleBy(x: scale, y: scale)
+                // PDFPage.draw(with:to:) applies page.rotation automatically; only pageBounds needed swapping.
                 page.draw(with: .mediaBox, to: bitmapCtx)
 
                 guard let raster = bitmapCtx.makeImage() else { return }
