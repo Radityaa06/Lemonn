@@ -144,7 +144,9 @@ def open_terminal(path: Path) -> None:
 def run_windows_media_ocr(image_path: Path) -> str:
     if not IS_WINDOWS:
         return ""
+    win_path = str(image_path.resolve()).replace("'", "''")
     ps_script = f"""
+$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime]
@@ -158,13 +160,28 @@ function Await($op, $t) {{
     $task.Wait(-1) | Out-Null
     $task.Result
 }}
-$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('{str(image_path).replace("'", "''")}')) ([Windows.Storage.StorageFile])
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('{win_path}')) ([Windows.Storage.StorageFile])
 $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-Write-Output $result.Text
+try {{
+    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    try {{
+        $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+        if ($null -eq $engine) {{
+            $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
+            if ($langs.Count -gt 0) {{
+                $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($langs[0])
+            }}
+        }}
+        if ($null -eq $engine) {{ Write-Output ''; exit 0 }}
+        $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+        Write-Output $result.Text
+    }} finally {{
+        if ($null -ne $bitmap) {{ $bitmap.Dispose() }}
+    }}
+}} finally {{
+    if ($null -ne $stream) {{ $stream.Dispose() }}
+}}
 """
     try:
         proc = subprocess.run(

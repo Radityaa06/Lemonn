@@ -62,12 +62,44 @@ def convert_document(input_path: Path, output_path: Path, fmt: str) -> Path:
             expected.replace(output_path)
         return output_path
 
-    # Pure-Python offline fallbacks
-    raw = input_path.read_text(encoding="utf-8", errors="replace")
-    if target == "pdf":
-        # Offline HTML/MD/TXT -> PDF via PyMuPDF Story renderer (zero LibreOffice required!)
+    # Pure-Python / bundled-library offline fallbacks
+    if src_ext == "docx":
         try:
-            import fitz  # type: ignore
+            import docx  # type: ignore
+            d = docx.Document(str(input_path))
+            raw = "\n\n".join(p.text for p in d.paragraphs if p.text.strip())
+        except Exception:
+            raw = input_path.read_text(encoding="utf-8", errors="replace")
+    else:
+        raw = input_path.read_text(encoding="utf-8", errors="replace")
+
+    if target == "docx":
+        try:
+            import docx  # type: ignore
+            d = docx.Document()
+            text_body = _strip_html(raw) if src_ext in ("html", "htm") else raw
+            for line in text_body.splitlines():
+                s = line.strip()
+                if s.startswith("# "):
+                    d.add_heading(s[2:], level=1)
+                elif s.startswith("## "):
+                    d.add_heading(s[3:], level=2)
+                elif s.startswith("### "):
+                    d.add_heading(s[4:], level=3)
+                elif s:
+                    d.add_paragraph(s)
+            d.save(str(output_path))
+            return output_path
+        except ImportError:
+            pass
+
+    if target == "pdf":
+        # Offline HTML/MD/TXT/DOCX -> PDF via PyMuPDF Story renderer (zero LibreOffice required!)
+        try:
+            try:
+                import pymupdf as fitz  # type: ignore
+            except ImportError:
+                import fitz  # type: ignore
 
             html_src = raw if src_ext in ("html", "htm") else _markdown_to_html(raw, input_path.stem)
             story = fitz.Story(html=html_src)

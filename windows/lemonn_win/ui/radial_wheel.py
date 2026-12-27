@@ -5,12 +5,13 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QWidget, QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from lemonn_win.infrastructure.platform_win import get_modifier_state
 from lemonn_win.models import (
@@ -24,11 +25,14 @@ from lemonn_win.ui import radial_geometry as rg
 
 
 class RadialWheelWidget(QWidget):
-    """Pure Circle-only translucent overlay matching Lemonn for macOS."""
+    """Pure Circle-only translucent overlay with clickable Convert / Tools / Actions mode bar."""
 
     recipe_triggered = Signal(object, list)  # (ConversionRecipe, list[Path])
 
+    WHEEL_WIDTH = 340
+    MODE_BAR_HEIGHT = 40
     WHEEL_SIZE = 340
+    TOTAL_HEIGHT = WHEEL_SIZE + MODE_BAR_HEIGHT
 
     def __init__(self, settings_getter: Callable[[], AppSettings], parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -42,22 +46,58 @@ class RadialWheelWidget(QWidget):
         self.setAcceptDrops(True)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.resize(self.WHEEL_SIZE, self.WHEEL_SIZE)
+        self.resize(self.WHEEL_WIDTH, self.TOTAL_HEIGHT)
 
         self.mode: RadialMode = RadialMode.CONVERT
         self.folder: Optional[FileCategory] = None
         self.page: int = 0
         self.selected_index: Optional[int] = None
+        self.hovered_mode: Optional[RadialMode] = None
         self.preview_paths: list[Path] = []
-        self._status_text: str = ""
 
         # Poll Shift-guarded Windows modifiers while visible (Shift+Ctrl, Shift+Alt, Shift+Win)
         self._mod_timer = QTimer(self)
         self._mod_timer.setInterval(45)
         self._mod_timer.timeout.connect(self._poll_section_modifiers)
 
+    @property
+    def _center(self) -> tuple[float, float]:
+        return (self.WHEEL_WIDTH / 2.0, self.MODE_BAR_HEIGHT + self.WHEEL_SIZE / 2.0)
+
+    def _mode_pill_rects(self) -> dict[RadialMode, QRectF]:
+        gap = 8.0
+        pill_w = 88.0
+        pill_h = 26.0
+        total_w = pill_w * 3 + gap * 2
+        start_x = (self.WHEEL_WIDTH - total_w) / 2.0
+        y = 6.0
+        return {
+            RadialMode.CONVERT: QRectF(start_x, y, pill_w, pill_h),
+            RadialMode.TOOLS: QRectF(start_x + pill_w + gap, y, pill_w, pill_h),
+            RadialMode.ACTIONS: QRectF(start_x + (pill_w + gap) * 2, y, pill_w, pill_h),
+        }
+
     def current_recipes(self) -> list[ConversionRecipe]:
         return resolve_wheel_items(self.mode, self.folder, self.page)
+
+    def switch_mode(self, mode: RadialMode) -> None:
+        self.mode = mode
+        self.folder = None
+        self.page = 0
+        self.selected_index = None
+        self.update()
+
+    def _force_foreground_win32(self) -> None:
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwnd = int(self.winId())
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+            user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
 
     def show_at_cursor(self, mode: RadialMode = RadialMode.CONVERT, paths: Optional[list[Path]] = None) -> None:
         from PySide6.QtGui import QCursor
@@ -66,15 +106,18 @@ class RadialWheelWidget(QWidget):
         self.folder = None
         self.page = 0
         self.selected_index = None
+        self.hovered_mode = None
         self.preview_paths = list(paths or [])
         pos = QCursor.pos()
         screen = QApplication.screenAt(pos) or QApplication.primaryScreen()
         geo = screen.availableGeometry()
-        x = max(geo.left() + 8, min(geo.right() - self.WHEEL_SIZE - 8, pos.x() - self.WHEEL_SIZE // 2))
-        y = max(geo.top() + 8, min(geo.bottom() - self.WHEEL_SIZE - 8, pos.y() - self.WHEEL_SIZE // 2))
+        cx, cy = self._center
+        x = max(geo.left() + 8, min(geo.right() - self.WHEEL_WIDTH - 8, pos.x() - int(cx)))
+        y = max(geo.top() + 8, min(geo.bottom() - self.TOTAL_HEIGHT - 8, pos.y() - int(cy)))
         self.move(x, y)
         self.show()
         self.raise_()
+        self._force_foreground_win32()
         self.activateWindow()
         self.setFocus()
         self._mod_timer.start()
@@ -85,12 +128,14 @@ class RadialWheelWidget(QWidget):
         self.folder = None
         self.page = 0
         self.selected_index = None
+        self.hovered_mode = None
         self.preview_paths = list(paths or [])
         screen = QApplication.primaryScreen()
         geo = screen.availableGeometry()
-        self.move(geo.center().x() - self.WHEEL_SIZE // 2, geo.center().y() - self.WHEEL_SIZE // 2)
+        self.move(geo.center().x() - self.WHEEL_WIDTH // 2, geo.center().y() - self.TOTAL_HEIGHT // 2)
         self.show()
         self.raise_()
+        self._force_foreground_win32()
         self.activateWindow()
         self.setFocus()
         self._mod_timer.start()
@@ -99,6 +144,7 @@ class RadialWheelWidget(QWidget):
     def dismiss(self) -> None:
         self._mod_timer.stop()
         self.selected_index = None
+        self.hovered_mode = None
         self.hide()
 
     def _poll_section_modifiers(self) -> None:
@@ -109,19 +155,16 @@ class RadialWheelWidget(QWidget):
         if not state["shift"]:
             return
         settings = self._settings_getter()
-        next_mode: Optional[RadialMode] = None
-        if state.get(settings.convert_modifier):
-            next_mode = RadialMode.CONVERT
-        elif state.get(settings.tools_modifier):
-            next_mode = RadialMode.TOOLS
-        elif state.get(settings.actions_modifier):
-            next_mode = RadialMode.ACTIONS
-        if next_mode is not None and next_mode != self.mode:
-            self.mode = next_mode
-            self.folder = None
-            self.page = 0
-            self.selected_index = None
-            self.update()
+        conv = bool(state.get(settings.convert_modifier))
+        tls = bool(state.get(settings.tools_modifier))
+        act = bool(state.get(settings.actions_modifier))
+        # Strict single-modifier match prevents stale/combo glitches from blocking Tools/Actions
+        active_count = sum((conv, tls, act))
+        if active_count != 1:
+            return
+        next_mode = RadialMode.CONVERT if conv else (RadialMode.TOOLS if tls else RadialMode.ACTIONS)
+        if next_mode != self.mode:
+            self.switch_mode(next_mode)
 
     # ---- Painting ----
 
@@ -131,7 +174,6 @@ class RadialWheelWidget(QWidget):
         outer_rect = QRectF(cx - outer_r, cy - outer_r, outer_r * 2, outer_r * 2)
         inner_rect = QRectF(cx - inner_r, cy - inner_r, inner_r * 2, inner_r * 2)
         span = end_deg - start_deg
-        # Qt uses counter-clockwise positive angles where 0° is 3 o'clock
         qt_start = -start_deg
         qt_span = -span
         path.arcMoveTo(outer_rect, qt_start)
@@ -143,14 +185,33 @@ class RadialWheelWidget(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        cx = self.WHEEL_SIZE / 2.0
-        cy = self.WHEEL_SIZE / 2.0
+
+        # Clickable Convert | Tools | Actions pills at top (works even if Shift+Alt is taken by Windows IME!)
+        pills = self._mode_pill_rects()
+        for m, rect in pills.items():
+            m_accent = QColor(m.accent_hex)
+            is_active = self.mode == m
+            is_hov = self.hovered_mode == m
+            if is_active:
+                painter.setBrush(m_accent)
+                painter.setPen(QPen(m_accent, 1.0))
+                txt_col = QColor(12, 12, 14)
+            else:
+                painter.setBrush(QColor(24, 24, 29, 235 if is_hov else 215))
+                painter.setPen(QPen(m_accent if is_hov else QColor(255, 255, 255, 42), 1.0))
+                txt_col = m_accent if is_hov else QColor(235, 235, 240)
+            painter.drawRoundedRect(rect, 13, 13)
+            painter.setPen(txt_col)
+            painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, m.title)
+
+        cx, cy = self._center
         accent = QColor(self.mode.accent_hex)
 
         # Frosted obsidian circular backing
         outer_bg = rg.OUTER_RADIUS + 8
         painter.setPen(QPen(QColor(255, 255, 255, 42), 1.4))
-        painter.setBrush(QColor(18, 18, 22, 232))
+        painter.setBrush(QColor(18, 18, 22, 236))
         painter.drawEllipse(QPointF(cx, cy), outer_bg, outer_bg)
 
         recipes = self.current_recipes()
@@ -164,7 +225,7 @@ class RadialWheelWidget(QWidget):
                 painter.setBrush(accent)
                 painter.setPen(QPen(QColor(255, 255, 255, 210), 1.5))
                 fg = QColor(12, 12, 14)
-                sub_fg = QColor(12, 12, 14, 210)
+                sub_fg = QColor(12, 12, 14, 215)
             else:
                 painter.setBrush(QColor(255, 255, 255, 16))
                 painter.setPen(QPen(QColor(255, 255, 255, 28), 0.9))
@@ -183,8 +244,8 @@ class RadialWheelWidget(QWidget):
             painter.drawText(QRectF(mx - 38, my + 2, 76, 18), Qt.AlignmentFlag.AlignCenter, recipe.title)
 
         # Center hub
-        painter.setBrush(QColor(14, 14, 17, 245))
-        painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 170), 1.4))
+        painter.setBrush(QColor(14, 14, 17, 246))
+        painter.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 175), 1.4))
         painter.drawEllipse(QPointF(cx, cy), rg.INNER_RADIUS, rg.INNER_RADIUS)
 
         center_title = self.mode.title
@@ -214,10 +275,20 @@ class RadialWheelWidget(QWidget):
 
     # ---- Pointer / Drag-Drop / Keyboard ----
 
+    def _hit_mode_pill(self, x: float, y: float) -> Optional[RadialMode]:
+        pt = QPointF(x, y)
+        for m, rect in self._mode_pill_rects().items():
+            if rect.contains(pt):
+                return m
+        return None
+
     def _update_hit(self, x: float, y: float) -> None:
+        pill = self._hit_mode_pill(x, y)
+        cx, cy = self._center
         recipes = self.current_recipes()
-        idx = rg.segment_index(x, y, self.WHEEL_SIZE / 2.0, self.WHEEL_SIZE / 2.0, len(recipes))
-        if idx != self.selected_index:
+        idx = None if pill is not None else rg.segment_index(x, y, cx, cy, len(recipes))
+        if pill != self.hovered_mode or idx != self.selected_index:
+            self.hovered_mode = pill
             self.selected_index = idx
             self.update()
 
@@ -253,8 +324,15 @@ class RadialWheelWidget(QWidget):
         if event.button() == Qt.MouseButton.RightButton:
             self.dismiss()
             return
-        self._update_hit(event.position().x(), event.position().y())
-        dist = math.hypot(event.position().x() - self.WHEEL_SIZE / 2.0, event.position().y() - self.WHEEL_SIZE / 2.0)
+        x, y = event.position().x(), event.position().y()
+        pill = self._hit_mode_pill(x, y)
+        if pill is not None:
+            self.switch_mode(pill)
+            return
+
+        self._update_hit(x, y)
+        cx, cy = self._center
+        dist = math.hypot(x - cx, y - cy)
         if dist < rg.INNER_RADIUS:
             if self.folder is not None:
                 self.folder = None
@@ -277,16 +355,29 @@ class RadialWheelWidget(QWidget):
     def dragMoveEvent(self, event) -> None:  # noqa: N802
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
-            self._update_hit(event.position().x(), event.position().y())
+            x, y = event.position().x(), event.position().y()
+            pill = self._hit_mode_pill(x, y)
+            if pill is not None and pill != self.mode:
+                # Hovering a file directly over Convert / Tools / Actions pill switches mode seamlessly during drag!
+                self.switch_mode(pill)
+            self._update_hit(x, y)
 
     def dragLeaveEvent(self, event) -> None:  # noqa: N802
         self.selected_index = None
+        self.hovered_mode = None
         self.update()
 
     def dropEvent(self, event) -> None:  # noqa: N802
         urls = event.mimeData().urls()
         paths = [Path(u.toLocalFile()) for u in urls if u.isLocalFile()]
-        self._update_hit(event.position().x(), event.position().y())
+        x, y = event.position().x(), event.position().y()
+        pill = self._hit_mode_pill(x, y)
+        if pill is not None:
+            event.acceptProposedAction()
+            self.preview_paths = paths
+            self.switch_mode(pill)
+            return
+        self._update_hit(x, y)
         recipes = self.current_recipes()
         if self.selected_index is not None and 0 <= self.selected_index < len(recipes):
             event.acceptProposedAction()
@@ -312,30 +403,14 @@ class RadialWheelWidget(QWidget):
                 self.selected_index = None
                 self.update()
         elif key == Qt.Key.Key_1:
-            self.mode = RadialMode.CONVERT
-            self.folder = None
-            self.page = 0
-            self.selected_index = None
-            self.update()
+            self.switch_mode(RadialMode.CONVERT)
         elif key == Qt.Key.Key_2:
-            self.mode = RadialMode.TOOLS
-            self.folder = None
-            self.page = 0
-            self.selected_index = None
-            self.update()
+            self.switch_mode(RadialMode.TOOLS)
         elif key == Qt.Key.Key_3:
-            self.mode = RadialMode.ACTIONS
-            self.folder = None
-            self.page = 0
-            self.selected_index = None
-            self.update()
+            self.switch_mode(RadialMode.ACTIONS)
         elif key == Qt.Key.Key_Tab:
             order = [RadialMode.CONVERT, RadialMode.TOOLS, RadialMode.ACTIONS]
-            self.mode = order[(order.index(self.mode) + 1) % len(order)]
-            self.folder = None
-            self.page = 0
-            self.selected_index = None
-            self.update()
+            self.switch_mode(order[(order.index(self.mode) + 1) % len(order)])
         elif key in (Qt.Key.Key_M, Qt.Key.Key_Space):
             self.page += 1
             self.selected_index = None

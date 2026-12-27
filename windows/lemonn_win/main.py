@@ -30,7 +30,7 @@ from lemonn_win.infrastructure.platform_win import (
     set_launch_at_startup,
     unregister_global_hotkey_win32,
 )
-from lemonn_win.infrastructure.settings_store import SettingsStore
+from lemonn_win.infrastructure.settings_store import SettingsStore, app_data_dir
 from lemonn_win.models import (
     AppSettings,
     ConversionRecipe,
@@ -127,6 +127,7 @@ class LemonnApp:
 
         self.settings_window: Optional[SettingsWindow] = None
 
+        self._log_path = app_data_dir() / "lemonn.log"
         self.tray = QSystemTrayIcon(self.icon, self.qt_app)
         self.tray.setToolTip("Lemonn — Local Radial File Converter")
         self.tray.activated.connect(self._on_tray_activated)
@@ -470,8 +471,21 @@ class LemonnApp:
         self.history = self.history_store.append(entry)
         self._rebuild_tray_menu()
 
+    def _log_event(self, level: str, message: str) -> None:
+        try:
+            ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with self._log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"[{ts}] {level}: {message}\n")
+        except OSError:
+            pass
+
     def _show_tray_toast(self, title: str, message: str) -> None:
-        self.tray.showMessage(title, message, self.icon, 3500)
+        is_error = "error" in title.lower() or "conflict" in title.lower()
+        self._log_event("ERROR" if is_error else "INFO", f"{title}: {message}")
+        self.tray.showMessage(title, message, self.icon, 4000)
+        # Windows Focus Assist silently swallows tray toasts — show a crisp dialog for real errors!
+        if "error" in title.lower():
+            QMessageBox.warning(None, title, message)
 
     def run(self) -> int:
         # Handle files passed via Explorer "Send To -> Lemonn"

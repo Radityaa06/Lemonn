@@ -100,8 +100,7 @@ def execute_recipe(
 
         elif engine == "pdf":
             out = make_unique_output_path(src.stem, options.filename_suffix, target, out_dir, overwrite)
-            pdf_engine.convert_pdf(src, out, target)
-            produced = [out]
+            produced = pdf_engine.convert_pdf(src, out, target)
 
         elif engine == "document":
             out = make_unique_output_path(src.stem, options.filename_suffix, target, out_dir, overwrite)

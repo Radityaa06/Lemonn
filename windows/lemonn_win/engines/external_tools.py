@@ -84,6 +84,16 @@ class ExternalTools:
                 if path:
                     found = path
                     break
+            if not found and key == "ffmpeg":
+                # Auto-detect bundled imageio-ffmpeg binary (zero user setup on Windows!)
+                try:
+                    import imageio_ffmpeg  # type: ignore
+
+                    bundled = imageio_ffmpeg.get_ffmpeg_exe()
+                    if bundled and Path(bundled).is_file():
+                        found = str(bundled)
+                except Exception:
+                    pass
             if not found:
                 exts = [".exe", ".bat", ".cmd"] if os.name == "nt" else [""]
                 for directory in _candidate_dirs():

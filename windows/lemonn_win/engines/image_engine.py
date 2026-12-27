@@ -15,6 +15,11 @@ from lemonn_win.models import ConversionOptions
 def _require_pil():
     try:
         from PIL import Image, ImageDraw, ImageOps, ImageFont  # type: ignore
+        try:
+            import pillow_heif  # type: ignore
+            pillow_heif.register_heif_opener()
+        except Exception:
+            pass
         return Image, ImageDraw, ImageOps, ImageFont
     except ImportError as exc:
         raise ConverterError("Image operations require Pillow. Run: pip install -r requirements.txt") from exc
@@ -141,7 +146,19 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
         if options.strip_metadata:
             im = Image.frombytes(im.mode, im.size, im.tobytes())
 
-        im.save(output_path, **save_kwargs)
+        # Safe atomic write so in-place overwrite (input == output) never truncates the source before save finishes
+        if input_path.resolve() == output_path.resolve():
+            import tempfile
+            with tempfile.NamedTemporaryFile(suffix=output_path.suffix, dir=str(output_path.parent), delete=False) as tf:
+                tmp_out = Path(tf.name)
+            try:
+                im.save(tmp_out, **save_kwargs)
+                tmp_out.replace(output_path)
+            except Exception:
+                tmp_out.unlink(missing_ok=True)
+                raise
+        else:
+            im.save(output_path, **save_kwargs)
     return output_path
 
 

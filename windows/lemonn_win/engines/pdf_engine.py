@@ -17,33 +17,50 @@ def _require_pypdf():
         raise ConverterError("PDF operations require pypdf. Run: pip install -r requirements.txt") from exc
 
 
-def convert_pdf(input_path: Path, output_path: Path, fmt: str) -> Path:
+def _require_pymupdf():
+    try:
+        import pymupdf  # type: ignore
+        return pymupdf
+    except ImportError:
+        try:
+            import fitz  # type: ignore
+            return fitz
+        except ImportError as exc:
+            raise ConverterError("PDF image rendering requires PyMuPDF. Run: pip install -r requirements.txt") from exc
+
+
+def convert_pdf(input_path: Path, output_path: Path, fmt: str) -> list[Path]:
     target = fmt.lower().lstrip(".")
     if target == "txt":
         PdfReader, _ = _require_pypdf()
         reader = PdfReader(str(input_path))
         text = "\n\n---\n\n".join((p.extract_text() or "").strip() for p in reader.pages)
         output_path.write_text(text, encoding="utf-8")
-        return output_path
+        return [output_path]
 
     if target in ("png", "jpg", "jpeg", "tiff", "bmp"):
-        try:
-            import fitz  # type: ignore
-        except ImportError as exc:
-            raise ConverterError("Rendering PDF pages to images requires PyMuPDF. Run: pip install -r requirements.txt") from exc
+        fitz = _require_pymupdf()
         doc = fitz.open(str(input_path))
         if doc.page_count == 0:
+            doc.close()
             raise ConverterError("PDF has 0 pages.")
-        pix = doc[0].get_pixmap(dpi=150)
-        if target in ("jpg", "jpeg", "bmp", "tiff"):
+        outputs: list[Path] = []
+        try:
             from PIL import Image  # type: ignore
             import io
-            img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
-            save_fmt = "JPEG" if target in ("jpg", "jpeg") else target.upper()
-            img.save(output_path, format=save_fmt)
-        else:
-            pix.save(str(output_path))
-        return output_path
+            for idx, page in enumerate(doc):
+                pix = page.get_pixmap(dpi=150, alpha=False)
+                out = output_path if doc.page_count == 1 else output_path.with_name(f"{output_path.stem}_p{idx + 1}{output_path.suffix}")
+                if target in ("jpg", "jpeg", "bmp", "tiff"):
+                    img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+                    save_fmt = "JPEG" if target in ("jpg", "jpeg") else target.upper()
+                    img.save(out, format=save_fmt)
+                else:
+                    pix.save(str(out))
+                outputs.append(out)
+        finally:
+            doc.close()
+        return outputs
 
     raise ConverterError(f"Unsupported PDF output format: {fmt}")
 
@@ -111,7 +128,7 @@ def compress_pdf(input_path: Path, output_path: Path) -> Path:
 
         # 1. Preferred: PyMuPDF lossless structural/stream/image deflate (keeps selectable text!)
         try:
-            import fitz  # type: ignore
+            fitz = _require_pymupdf()
 
             fitz_out = tmp_dir / "fitz_lossless.pdf"
             doc = fitz.open(str(input_path))
@@ -133,7 +150,7 @@ def compress_pdf(input_path: Path, output_path: Path) -> Path:
         best_so_far = min((c.stat().st_size for c in candidates), default=orig_size)
         if best_so_far >= int(orig_size * 0.90):
             try:
-                import fitz  # type: ignore
+                fitz = _require_pymupdf()
                 from PIL import Image  # type: ignore
                 import io
 

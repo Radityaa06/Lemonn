@@ -6,7 +6,7 @@
 [Setup]
 AppId={{8F65E9F1-4D88-4A5E-9A23-4C1B2A9E7D01}
 AppName=Lemonn
-AppVersion=1.0.1
+AppVersion=1.0.2
 AppPublisher=Jyothi Raditya C
 AppCopyright=Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
 DefaultDirName={autopf}\Lemonn
