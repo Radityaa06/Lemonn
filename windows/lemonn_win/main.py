@@ -265,6 +265,7 @@ class LemonnApp:
             self.settings_window.settings_changed.connect(self._apply_settings)
             self.settings_window.replay_guide.connect(self._open_guide)
             self.settings_window.check_updates_requested.connect(lambda: self._check_updates(user_initiated=True))
+            self.settings_window.install_local_update_requested.connect(self._install_local_update)
         self.settings_window.show()
         self.settings_window._center_and_clamp_to_screen()
         self.settings_window.raise_()
@@ -284,9 +285,37 @@ class LemonnApp:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _install_local_update(self) -> None:
+        picked, _ = QFileDialog.getOpenFileName(
+            None,
+            "Select Lemonn Installer",
+            "",
+            "Lemonn Installer (*.exe);;All Files (*.*)",
+        )
+        if not picked:
+            return
+        try:
+            self._show_tray_toast("Lemonn Updates", "Installing update silently and restarting...")
+            updater.install_local_package(Path(picked), silent=True)
+        except Exception as exc:
+            self._show_tray_toast("Lemonn — Error", str(exc))
+
     def _on_update_found(self, release, user_initiated: bool) -> None:
         self._available_release = release
         self._rebuild_tray_menu()
+        if not user_initiated and self.settings.silent_auto_update and release.download_url:
+            self._last_notified_tag = release.tag_name
+            self._show_tray_toast(
+                f"Updating Lemonn to {release.tag_name}",
+                "Downloading and installing silently in the background...",
+            )
+            def _silent_dl() -> None:
+                try:
+                    updater.download_and_launch_update(release, silent=True)
+                except Exception as exc:
+                    self.bridge.update_status.emit(f"Auto-update failed: {exc}")
+            threading.Thread(target=_silent_dl, daemon=True).start()
+            return
         if user_initiated or self._last_notified_tag != release.tag_name:
             self._last_notified_tag = release.tag_name
             self._show_tray_toast(
@@ -302,14 +331,14 @@ class LemonnApp:
         reply = QMessageBox.question(
             None,
             f"Lemonn {release.tag_name} Available",
-            f"A new version ({release.tag_name}) is available. Current version: v{__version__}.\n\nDownload and install now?",
+            f"A new version ({release.tag_name}) is available. Current version: v{__version__}.\n\nDownload and install silently now?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
             self._show_tray_toast("Lemonn Updates", f"Downloading {release.tag_name}...")
             def _dl() -> None:
                 try:
-                    updater.download_and_launch_update(release)
+                    updater.download_and_launch_update(release, silent=True)
                 except Exception as exc:
                     self.bridge.update_status.emit(f"Update download failed: {exc}")
             threading.Thread(target=_dl, daemon=True).start()

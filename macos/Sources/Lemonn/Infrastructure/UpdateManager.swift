@@ -21,10 +21,14 @@ final class UpdateManager: ObservableObject {
     static let repoSlug = "Radityaa06/Lemonn"
     static let latestAPIURL = URL(string: "https://api.github.com/repos/\(repoSlug)/releases/latest")!
     static let autoCheckDefaultsKey = "lemonn.autoCheckUpdates"
+    static let silentUpdateDefaultsKey = "lemonn.silentAutoUpdate"
     static let macAssetName = "Lemonn-macOS-universal.zip"
 
     @Published var autoCheckEnabled: Bool {
         didSet { UserDefaults.standard.set(autoCheckEnabled, forKey: Self.autoCheckDefaultsKey) }
+    }
+    @Published var silentAutoUpdate: Bool {
+        didSet { UserDefaults.standard.set(silentAutoUpdate, forKey: Self.silentUpdateDefaultsKey) }
     }
     @Published var isChecking = false
     @Published var isDownloading = false
@@ -35,7 +39,7 @@ final class UpdateManager: ObservableObject {
     private var lastNotifiedTag: String?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
     }
 
     private init() {
@@ -43,6 +47,11 @@ final class UpdateManager: ObservableObject {
             autoCheckEnabled = true
         } else {
             autoCheckEnabled = UserDefaults.standard.bool(forKey: Self.autoCheckDefaultsKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.silentUpdateDefaultsKey) == nil {
+            silentAutoUpdate = true
+        } else {
+            silentAutoUpdate = UserDefaults.standard.bool(forKey: Self.silentUpdateDefaultsKey)
         }
     }
 
@@ -115,9 +124,19 @@ final class UpdateManager: ObservableObject {
                 )
                 availableRelease = release
                 statusMessage = "Update available: \(release.tagName)"
-                if userInitiated || lastNotifiedTag != release.tagName {
+                if !userInitiated && silentAutoUpdate && release.downloadURL != nil {
                     lastNotifiedTag = release.tagName
-                    await postSystemNotification(for: release)
+                    await postSystemNotification(
+                        title: "Updating Lemonn to \(release.tagName)",
+                        body: "Installing silently in the background and relaunching..."
+                    )
+                    await downloadAndInstall(release)
+                } else if userInitiated || lastNotifiedTag != release.tagName {
+                    lastNotifiedTag = release.tagName
+                    await postSystemNotification(
+                        title: "Lemonn \(release.tagName) Available",
+                        body: "Click 'Check for Updates' in the Menu Bar to install the latest version."
+                    )
                     if userInitiated {
                         presentUpdateAlert(for: release)
                     }
@@ -135,18 +154,117 @@ final class UpdateManager: ObservableObject {
         }
     }
 
-    private func postSystemNotification(for release: AvailableRelease) async {
+    private func postSystemNotification(title: String, body: String) async {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
         guard granted else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "Lemonn \(release.tagName) Available"
-        content.body = "Click 'Check for Updates' in the Menu Bar to install the latest version."
+        content.title = title
+        content.body = body
         content.sound = .default
-        let req = UNNotificationRequest(identifier: "lemonn.update.\(release.tagName)", content: content, trigger: nil)
+        let req = UNNotificationRequest(identifier: "lemonn.update.\(UUID().uuidString)", content: content, trigger: nil)
         try? await center.add(req)
+    }
+
+    /// Offline installer: picks a local Lemonn-macOS-universal.zip or Lemonn.app, verifies signature + bundle ID, and upgrades in place.
+    func installFromLocalFileInteractively() {
+        let panel = NSOpenPanel()
+        panel.title = "Select Lemonn Update Package"
+        panel.message = "Choose a downloaded Lemonn-macOS-universal.zip or Lemonn.app."
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.zip, .applicationBundle]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let picked = panel.url else { return }
+        Task { await installLocalPackage(from: picked) }
+    }
+
+    func installLocalPackage(from localURL: URL) async {
+        guard !isDownloading else { return }
+        isDownloading = true
+        statusMessage = "Verifying local update..."
+        defer { isDownloading = false }
+        do {
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("LemonnLocalUpdate-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+
+            let candidateApp: URL
+            if localURL.pathExtension.lowercased() == "zip" {
+                _ = try await ExternalTools.shared.runProcess(
+                    executable: "/usr/bin/ditto",
+                    arguments: ["-x", "-k", localURL.path, staging.path]
+                )
+                candidateApp = staging.appendingPathComponent("Lemonn.app", isDirectory: true)
+            } else if localURL.pathExtension.lowercased() == "app" {
+                candidateApp = staging.appendingPathComponent("Lemonn.app", isDirectory: true)
+                try FileManager.default.copyItem(at: localURL, to: candidateApp)
+            } else {
+                throw ConverterError.failedToLoadInput("Unsupported package: \(localURL.lastPathComponent)")
+            }
+
+            try await verifyAndSwapApp(newApp: candidateApp, staging: staging, label: localURL.lastPathComponent)
+        } catch {
+            statusMessage = "Offline update failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func verifyAndSwapApp(newApp: URL, staging: URL, label: String) async throws {
+        guard FileManager.default.fileExists(atPath: newApp.path) else {
+            throw ConverterError.failedToLoadInput("Update package did not contain Lemonn.app.")
+        }
+
+        // Strict signature & bundle-ID verification before replacing running bundle
+        _ = try await ExternalTools.shared.runProcess(
+            executable: "/usr/bin/codesign",
+            arguments: ["--verify", "--deep", "--strict", newApp.path]
+        )
+        let plistURL = newApp.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: plistURL),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+           let remoteID = plist["CFBundleIdentifier"] as? String,
+           remoteID != SecurityGuard.expectedBundleID {
+            throw ConverterError.failedToLoadInput("Update bundle identifier mismatch (\(remoteID)).")
+        }
+
+        let targetApp = Bundle.main.bundleURL.pathExtension == "app"
+            ? Bundle.main.bundleURL
+            : URL(fileURLWithPath: "/Applications/Lemonn.app")
+
+        let targetParent = targetApp.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: targetParent.path) else {
+            statusMessage = "Verified — drag Lemonn.app into Applications."
+            NSWorkspace.shared.activateFileViewerSelecting([newApp])
+            return
+        }
+
+        statusMessage = "Installing \(label) & restarting..."
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let scriptPath = staging.appendingPathComponent("apply_update.sh")
+        let script = """
+        #!/bin/sh
+        PID=\(pid)
+        while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+        rm -rf "\(targetApp.path).old"
+        mv "\(targetApp.path)" "\(targetApp.path).old" 2>/dev/null || true
+        cp -R "\(newApp.path)" "\(targetApp.path)"
+        xattr -dr com.apple.quarantine "\(targetApp.path)" 2>/dev/null || true
+        rm -rf "\(targetApp.path).old" "\(staging.path)"
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(targetApp.path)" 2>/dev/null || true
+        open "\(targetApp.path)"
+        """
+        try script.write(to: scriptPath, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath.path)
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = [scriptPath.path]
+        try proc.run()
+
+        NSApp.terminate(nil)
     }
 
     func presentUpdateAlert(for release: AvailableRelease) {
@@ -211,54 +329,7 @@ final class UpdateManager: ObservableObject {
                 throw ConverterError.failedToLoadInput("Downloaded archive did not contain Lemonn.app.")
             }
 
-            // Strict signature & bundle-ID verification before replacing running bundle
-            _ = try await ExternalTools.shared.runProcess(
-                executable: "/usr/bin/codesign",
-                arguments: ["--verify", "--deep", "--strict", newApp.path]
-            )
-            let plistURL = newApp.appendingPathComponent("Contents/Info.plist")
-            if let data = try? Data(contentsOf: plistURL),
-               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-               let remoteID = plist["CFBundleIdentifier"] as? String,
-               remoteID != SecurityGuard.expectedBundleID {
-                throw ConverterError.failedToLoadInput("Update bundle identifier mismatch (\(remoteID)).")
-            }
-
-            let targetApp = Bundle.main.bundleURL.pathExtension == "app"
-                ? Bundle.main.bundleURL
-                : URL(fileURLWithPath: "/Applications/Lemonn.app")
-
-            let targetParent = targetApp.deletingLastPathComponent()
-            guard FileManager.default.isWritableFile(atPath: targetParent.path) else {
-                statusMessage = "Extracted update — drag Lemonn.app into Applications."
-                NSWorkspace.shared.activateFileViewerSelecting([newApp])
-                return
-            }
-
-            statusMessage = "Installing \(release.tagName) & restarting..."
-            let pid = ProcessInfo.processInfo.processIdentifier
-            let scriptPath = staging.appendingPathComponent("apply_update.sh")
-            let script = """
-            #!/bin/sh
-            PID=\(pid)
-            while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
-            rm -rf "\(targetApp.path).old"
-            mv "\(targetApp.path)" "\(targetApp.path).old" 2>/dev/null || true
-            cp -R "\(newApp.path)" "\(targetApp.path)"
-            xattr -dr com.apple.quarantine "\(targetApp.path)" 2>/dev/null || true
-            rm -rf "\(targetApp.path).old" "\(staging.path)"
-            /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(targetApp.path)" 2>/dev/null || true
-            open "\(targetApp.path)"
-            """
-            try script.write(to: scriptPath, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath.path)
-
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-            proc.arguments = [scriptPath.path]
-            try proc.run()
-
-            NSApp.terminate(nil)
+            try await verifyAndSwapApp(newApp: newApp, staging: staging, label: release.tagName)
         } catch {
             statusMessage = "Update failed: \(error.localizedDescription)"
         }

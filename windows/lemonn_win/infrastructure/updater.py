@@ -107,8 +107,48 @@ def check_for_updates(current_version: str = __version__, timeout: float = 12.0)
     )
 
 
-def download_and_launch_update(release: AvailableRelease) -> None:
-    """Downloads the Windows installer/portable EXE from a trusted HTTPS GitHub host and runs it."""
+def install_local_package(local_path: Path, silent: bool = True) -> None:
+    """Installs a downloaded/USB LemonnSetup-<arch>.exe or portable EXE in place without internet."""
+    if not local_path.is_file():
+        raise RuntimeError(f"Update file not found: {local_path}")
+    if os.name != "nt":
+        return
+
+    if local_path.name.lower().startswith("lemonnsetup-"):
+        args = [str(local_path)]
+        if silent:
+            args += ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"]
+        subprocess.Popen(args, close_fds=True)
+        os._exit(0)
+
+    current_exe = Path(sys.executable) if getattr(sys, "frozen", False) else local_path
+    update_dir = Path(tempfile.gettempdir()) / "LemonnUpdate"
+    update_dir.mkdir(parents=True, exist_ok=True)
+    bat = update_dir / "apply_update.bat"
+    pid = os.getpid()
+    bat.write_text(
+        f'@echo off\n'
+        f':wait\n'
+        f'tasklist /FI "PID eq {pid}" 2>NUL | find /I "{pid}" >NUL\n'
+        f'if not errorlevel 1 (\n'
+        f'  timeout /t 1 /nobreak >NUL\n'
+        f'  goto wait\n'
+        f')\n'
+        f'copy /Y "{local_path}" "{current_exe}" >NUL\n'
+        f'start "" "{current_exe}"\n'
+        f'del "%~f0"\n',
+        encoding="utf-8",
+    )
+    subprocess.Popen(
+        ["cmd.exe", "/c", str(bat)],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+        close_fds=True,
+    )
+    os._exit(0)
+
+
+def download_and_launch_update(release: AvailableRelease, silent: bool = True) -> None:
+    """Downloads the Windows installer/portable EXE from a trusted HTTPS GitHub host and installs cleanly."""
     if not release.download_url or not release.asset_name:
         raise RuntimeError("No matching Windows binary found for this release.")
     if not is_trusted_update_url(release.download_url):
@@ -127,33 +167,4 @@ def download_and_launch_update(release: AvailableRelease) -> None:
                 break
             fh.write(chunk)
 
-    if os.name != "nt":
-        return
-
-    if release.asset_name.lower().startswith("lemonnsetup-"):
-        subprocess.Popen([str(dest)], close_fds=True)
-        os._exit(0)
-
-    # Portable EXE swap via detached batch script
-    current_exe = Path(sys.executable) if getattr(sys, "frozen", False) else dest
-    bat = update_dir / "apply_update.bat"
-    pid = os.getpid()
-    bat.write_text(
-        f'@echo off\n'
-        f':wait\n'
-        f'tasklist /FI "PID eq {pid}" 2>NUL | find /I "{pid}" >NUL\n'
-        f'if not errorlevel 1 (\n'
-        f'  timeout /t 1 /nobreak >NUL\n'
-        f'  goto wait\n'
-        f')\n'
-        f'copy /Y "{dest}" "{current_exe}" >NUL\n'
-        f'start "" "{current_exe}"\n'
-        f'del "%~f0"\n',
-        encoding="utf-8",
-    )
-    subprocess.Popen(
-        ["cmd.exe", "/c", str(bat)],
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
-        close_fds=True,
-    )
-    os._exit(0)
+    install_local_package(dest, silent=silent)

@@ -36,6 +36,7 @@ class SettingsWindow(QWidget):
     settings_changed = Signal(object)  # AppSettings
     replay_guide = Signal()
     check_updates_requested = Signal()
+    install_local_update_requested = Signal()
 
     def __init__(self, settings: AppSettings, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -146,9 +147,22 @@ class SettingsWindow(QWidget):
         self._auto_update_cb.toggled.connect(self._emit_update)
         form.addRow("", self._auto_update_cb)
 
-        upd_btn = QPushButton("Check for Updates Now")
+        self._silent_update_cb = QCheckBox("Install updates silently in background")
+        self._silent_update_cb.setChecked(settings.silent_auto_update)
+        self._silent_update_cb.toggled.connect(self._emit_update)
+        form.addRow("", self._silent_update_cb)
+
+        upd_row = QHBoxLayout()
+        upd_btn = QPushButton("Check Now")
         upd_btn.clicked.connect(self.check_updates_requested.emit)
-        form.addRow("Updates:", upd_btn)
+        local_btn = QPushButton("Install From File...")
+        local_btn.clicked.connect(self.install_local_update_requested.emit)
+        upd_row.addWidget(upd_btn)
+        upd_row.addWidget(local_btn)
+        upd_row.addStretch(1)
+        upd_wrap = QWidget()
+        upd_wrap.setLayout(upd_row)
+        form.addRow("Updates:", upd_wrap)
 
         tip = QLabel("Tip: If Ctrl+Space is used by another app (like IME or PowerToys), choose Ctrl+Shift+L or Alt+Space above.")
         tip.setObjectName("muted")
@@ -312,6 +326,7 @@ class SettingsWindow(QWidget):
         self._settings.launch_at_startup = self._startup_cb.isChecked()
         self._settings.enable_shift_drag_wheel = self._shift_drag_cb.isChecked()
         self._settings.auto_check_updates = self._auto_update_cb.isChecked()
+        self._settings.silent_auto_update = self._silent_update_cb.isChecked()
         self._settings.convert_modifier = self._conv_mod.currentData()
         self._settings.tools_modifier = self._tools_mod.currentData()
         self._settings.actions_modifier = self._act_mod.currentData()

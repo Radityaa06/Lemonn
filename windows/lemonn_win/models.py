@@ -199,6 +199,7 @@ class AppSettings:
     launch_at_startup: bool = False
     has_completed_onboarding: bool = False
     auto_check_updates: bool = True
+    silent_auto_update: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -211,6 +212,7 @@ class AppSettings:
             "launch_at_startup": self.launch_at_startup,
             "has_completed_onboarding": self.has_completed_onboarding,
             "auto_check_updates": self.auto_check_updates,
+            "silent_auto_update": self.silent_auto_update,
         }
 
     @classmethod
@@ -226,6 +228,7 @@ class AppSettings:
             launch_at_startup=bool(data.get("launch_at_startup", False)),
             has_completed_onboarding=bool(data.get("has_completed_onboarding", False)),
             auto_check_updates=bool(data.get("auto_check_updates", True)),
+            silent_auto_update=bool(data.get("silent_auto_update", True)),
         )
 
 

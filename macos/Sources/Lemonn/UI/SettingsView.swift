@@ -84,6 +84,8 @@ struct SettingsView: View {
 
             Section("Updates") {
                 Toggle("Automatically check for updates", isOn: $updater.autoCheckEnabled)
+                Toggle("Install updates silently in background", isOn: $updater.silentAutoUpdate)
+                    .disabled(!updater.autoCheckEnabled)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Current version: v\(updater.currentVersion)")
@@ -95,6 +97,10 @@ struct SettingsView: View {
                         }
                     }
                     Spacer()
+                    Button("From File...") {
+                        updater.installFromLocalFileInteractively()
+                    }
+                    .disabled(updater.isDownloading)
                     if let rel = updater.availableRelease {
                         Button("Install \(rel.tagName)") {
                             Task { await updater.downloadAndInstall(rel) }
