@@ -390,13 +390,8 @@ struct ImageEngine {
         properties: CFDictionary?,
         to outputURL: URL
     ) throws {
-        var low = 0.05
-        var high = 0.98
-        var bestData: Data?
-
-        for _ in 0..<8 {
-            let mid = (low + high) / 2.0
-            let data: Data? = autoreleasepool {
+        func encode(_ img: CGImage, quality: Double) -> Data? {
+            autoreleasepool {
                 let mutableData = NSMutableData()
                 guard let dest = CGImageDestinationCreateWithData(mutableData, utType.identifier as CFString, 1, nil) else {
                     return nil
@@ -405,26 +400,74 @@ struct ImageEngine {
                 if let properties = properties as? [CFString: Any] {
                     for (k, v) in properties { optionsDict[k] = v }
                 }
-                optionsDict[kCGImageDestinationLossyCompressionQuality] = mid
-                CGImageDestinationAddImage(dest, cgImage, optionsDict as CFDictionary)
+                optionsDict[kCGImageDestinationLossyCompressionQuality] = quality
+                CGImageDestinationAddImage(dest, img, optionsDict as CFDictionary)
                 guard CGImageDestinationFinalize(dest) else { return nil }
                 return mutableData as Data
             }
-            guard let data else { break }
-            if data.count <= targetBytes {
-                bestData = data
-                low = mid
-            } else {
-                if bestData == nil { bestData = data }
-                high = mid
+        }
+
+        var working = cgImage
+        var bestData: Data?
+
+        // Progressively binary-search quality; if still larger than targetBytes, downscale cleanly.
+        for _ in 0..<8 {
+            var low = 0.15
+            var high = 0.95
+            var passBest: Data?
+
+            for _ in 0..<7 {
+                let mid = (low + high) / 2.0
+                guard let data = encode(working, quality: mid) else { break }
+                if data.count <= targetBytes {
+                    passBest = data
+                    low = mid
+                } else {
+                    if passBest == nil || data.count < passBest!.count {
+                        passBest = data
+                    }
+                    high = mid
+                }
             }
+
+            if let passBest {
+                if passBest.count <= targetBytes {
+                    try passBest.write(to: outputURL, options: .atomic)
+                    return
+                }
+                if bestData == nil || passBest.count < bestData!.count {
+                    bestData = passBest
+                }
+            }
+
+            let w = working.width
+            let h = working.height
+            guard max(w, h) > 320 else { break }
+            let nextW = max(1, Int(Double(w) * 0.82))
+            let nextH = max(1, Int(Double(h) * 0.82))
+            let ci = CIImage(cgImage: working)
+            let filter = CIFilter.lanczosScaleTransform()
+            filter.inputImage = ci
+            filter.scale = Float(Double(nextW) / Double(w))
+            filter.aspectRatio = 1.0
+            if let scaledCI = filter.outputImage,
+               let scaledCG = ciContext.createCGImage(scaledCI, from: CGRect(x: 0, y: 0, width: nextW, height: nextH)) {
+                working = flattenAlphaOnWhite(cgImage: scaledCG) ?? scaledCG
+            } else {
+                break
+            }
+        }
+
+        if let floorData = encode(working, quality: 0.08),
+           bestData == nil || floorData.count < bestData!.count {
+            bestData = floorData
         }
 
         guard let finalData = bestData else {
             try writeCGImage(cgImage, utType: utType, quality: 0.5, properties: properties, to: outputURL)
             return
         }
-        try finalData.write(to: outputURL)
+        try finalData.write(to: outputURL, options: .atomic)
     }
 
     private static func writeSingleImagePDF(cgImage: CGImage, to outputURL: URL, stripMetadata: Bool) throws {

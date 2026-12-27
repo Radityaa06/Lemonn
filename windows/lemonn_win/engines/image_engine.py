@@ -68,13 +68,33 @@ def convert_image(input_path: Path, output_path: Path, fmt: str, options: Conver
         if target in ("jpg", "jpeg"):
             if options.target_size_kb > 0:
                 max_bytes = options.target_size_kb * 1024
-                best = None
-                for q in range(92, 15, -6):
-                    buf = io.BytesIO()
-                    im.save(buf, format="JPEG", quality=q, optimize=True)
-                    best = buf.getvalue()
-                    if len(best) <= max_bytes:
+                working = im
+                best: bytes | None = None
+                for _ in range(8):
+                    low, high = 15, 95
+                    pass_best: bytes | None = None
+                    for _ in range(6):
+                        mid = (low + high) // 2
+                        buf = io.BytesIO()
+                        working.save(buf, format="JPEG", quality=mid, optimize=True)
+                        data = buf.getvalue()
+                        if len(data) <= max_bytes:
+                            pass_best = data
+                            low = mid + 1
+                        else:
+                            if pass_best is None or len(data) < len(pass_best):
+                                pass_best = data
+                            high = mid - 1
+                    if pass_best is not None:
+                        if len(pass_best) <= max_bytes:
+                            output_path.write_bytes(pass_best)
+                            return output_path
+                        if best is None or len(pass_best) < len(best):
+                            best = pass_best
+                    w, h = working.size
+                    if max(w, h) <= 320:
                         break
+                    working = working.resize((max(1, int(w * 0.82)), max(1, int(h * 0.82))), resample=3)
                 output_path.write_bytes(best or b"")
                 return output_path
             save_kwargs = {"format": "JPEG", "quality": options.image_quality, "optimize": True}

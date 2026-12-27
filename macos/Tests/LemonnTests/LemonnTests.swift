@@ -593,6 +593,58 @@ struct LemonnTests {
         #expect(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("wide copy.png").path))
     }
 
+    @Test func compressNeverInflatesPDFAndHitsTargetImageKB() async throws {
+        let tempDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // 1. Small vector PDF must NEVER grow larger when compressed
+        let tinyPDF = tempDir.appendingPathComponent("tiny.pdf")
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let pdfConsumer = try #require(CGDataConsumer(url: tinyPDF as CFURL))
+        let pCtx = try #require(CGContext(consumer: pdfConsumer, mediaBox: &box, nil))
+        pCtx.beginPDFPage(nil)
+        pCtx.setFillColor(NSColor.black.cgColor)
+        pCtx.fill(CGRect(x: 72, y: 700, width: 200, height: 24))
+        pCtx.endPDFPage()
+        pCtx.closePDF()
+        let origPDFBytes = (try FileManager.default.attributesOfItem(atPath: tinyPDF.path)[.size] as? Int64) ?? 0
+        var pdfOpts = ConversionOptions()
+        pdfOpts.pdfAction = .compress
+        let outPDFs = try await PDFEngine.processSinglePDF(inputURL: tinyPDF, outputDirectory: tempDir, options: pdfOpts)
+        let cmpPDFBytes = (try FileManager.default.attributesOfItem(atPath: outPDFs[0].path)[.size] as? Int64) ?? Int64.max
+        try await OutputVerifier.verify(url: outPDFs[0])
+        #expect(cmpPDFBytes <= origPDFBytes)
+
+        // 2. Large noisy 2400x1800 image compressed to <= 200 KB must genuinely fit <= 200 KB
+        let bigPNG = tempDir.appendingPathComponent("noisy.png")
+        let w = 2400, h = 1800
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        var rng: UInt64 = 0x123456789ABCDEF
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            pixels[i] = UInt8((rng >> 32) & 0xFF)
+            pixels[i + 1] = UInt8((rng >> 40) & 0xFF)
+            pixels[i + 2] = UInt8((rng >> 48) & 0xFF)
+            pixels[i + 3] = 255
+        }
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let bigCG = ctx.makeImage()!
+        let dest = CGImageDestinationCreateWithURL(bigPNG as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, bigCG, nil)
+        #expect(CGImageDestinationFinalize(dest))
+
+        var imgOpts = ConversionOptions()
+        imgOpts.imageFormat = .jpeg
+        imgOpts.useTargetSizeKB = true
+        imgOpts.targetSizeKB = 200
+        let outJPG = tempDir.appendingPathComponent("noisy_200kb.jpg")
+        _ = try await ImageEngine.convertImage(inputURL: bigPNG, outputURL: outJPG, options: imgOpts)
+        try await OutputVerifier.verify(url: outJPG)
+        let outBytes = (try FileManager.default.attributesOfItem(atPath: outJPG.path)[.size] as? Int64) ?? Int64.max
+        #expect(outBytes <= 200 * 1024)
+    }
+
     @MainActor
     @Test func onboardingPersistenceAndIconsValid() {
         let suiteName = "org.opensource.Lemonn.onboardingTest.\(UUID().uuidString)"

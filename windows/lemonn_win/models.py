@@ -356,6 +356,8 @@ def _tools_items(folder: FileCategory) -> list[ConversionRecipe]:
             ConversionRecipe("tool_ocr_img", "OCR Text", "OCR", RadialMode.TOOLS, "tool", "ocr", folder),
             ConversionRecipe("tool_qr", "Read QR", "QR", RadialMode.TOOLS, "tool", "read_qr", folder),
             ConversionRecipe("tool_collage", "Collage", "GRD", RadialMode.TOOLS, "tool", "collage", folder),
+            ConversionRecipe("tool_cmp500", "≤ 500 KB", "500", RadialMode.TOOLS, "tool", "compress_500kb", folder),
+            ConversionRecipe("tool_cmp200", "≤ 200 KB", "200", RadialMode.TOOLS, "tool", "compress_200kb", folder),
             ConversionRecipe("tool_1080sq", "1080 Sq", "1:1", RadialMode.TOOLS, "tool", "square_1080", folder),
             ConversionRecipe("tool_hd", "Resize HD", "HD", RadialMode.TOOLS, "tool", "resize_hd", folder),
             ConversionRecipe("tool_gray", "Grayscale", "BW", RadialMode.TOOLS, "tool", "grayscale", folder),

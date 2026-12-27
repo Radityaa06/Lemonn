@@ -171,7 +171,7 @@ struct PDFEngine {
                 directory: outputDirectory,
                 overwrite: options.overwriteExisting
             )
-            try compressPDF(doc: doc, to: outURL, dpi: options.pdfRenderDPI, quality: options.pdfCompressionQuality)
+            try smartCompressPDF(inputURL: inputURL, doc: doc, to: outURL, dpi: options.pdfRenderDPI, quality: options.pdfCompressionQuality)
             return [outURL]
 
         case .rotate:
@@ -331,6 +331,76 @@ struct PDFEngine {
         return outputs
     }
 
+    /// Multi-strategy smallest-wins PDF compressor: tries vector-preserving compression first,
+    /// then downsampled JPEG-in-PDF (handles scanned/image PDFs), and never inflates past original size.
+    private static func smartCompressPDF(
+        inputURL: URL,
+        doc: PDFDocument,
+        to outputURL: URL,
+        dpi: Double,
+        quality: Double
+    ) throws {
+        let fm = FileManager.default
+        let origSize = ((try? fm.attributesOfItem(atPath: inputURL.path))?[.size] as? Int64) ?? Int64.max
+        let tmpDir = fm.temporaryDirectory.appendingPathComponent("LemonnPDFCompress-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmpDir) }
+
+        var candidates: [(url: URL, size: Int64)] = []
+
+        // 1. Optional Ghostscript ebook preset (preserves crisp vector text + shrinks embedded images)
+        let gsPaths = ["/opt/homebrew/bin/gs", "/usr/local/bin/gs", "/usr/bin/gs"]
+        if let gs = gsPaths.first(where: { fm.isExecutableFile(atPath: $0) }) {
+            let gsOut = tmpDir.appendingPathComponent("gs.pdf")
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: gs)
+            proc.arguments = [
+                "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4",
+                "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dQUIET", "-dBATCH",
+                "-sOutputFile=\(gsOut.path)", inputURL.path
+            ]
+            if (try? proc.run()) != nil {
+                proc.waitUntilExit()
+                if proc.terminationStatus == 0,
+                   let sz = (try? fm.attributesOfItem(atPath: gsOut.path))?[.size] as? Int64,
+                   sz > 0, PDFDocument(url: gsOut)?.pageCount == doc.pageCount {
+                    candidates.append((gsOut, sz))
+                }
+            }
+        }
+
+        // 2. Native JPEG-in-PDF downsampled re-encode (adaptive DPI + quality)
+        let effDPI = max(72.0, min(144.0, dpi > 144.0 ? 120.0 : dpi))
+        let effQuality = max(0.25, min(0.75, quality))
+        let rasterOut = tmpDir.appendingPathComponent("raster.pdf")
+        if (try? compressPDF(doc: doc, to: rasterOut, dpi: effDPI, quality: effQuality, grayscale: false)) != nil,
+           let sz = (try? fm.attributesOfItem(atPath: rasterOut.path))?[.size] as? Int64,
+           sz > 0 {
+            candidates.append((rasterOut, sz))
+        }
+
+        // 3. Aggressive second pass if first pass didn't shrink enough
+        let bestSoFar = candidates.map(\.size).min() ?? Int64.max
+        if bestSoFar >= Int64(Double(origSize) * 0.90) {
+            let smallOut = tmpDir.appendingPathComponent("raster_small.pdf")
+            if (try? compressPDF(doc: doc, to: smallOut, dpi: 96.0, quality: 0.42, grayscale: false)) != nil,
+               let sz = (try? fm.attributesOfItem(atPath: smallOut.path))?[.size] as? Int64,
+               sz > 0 {
+                candidates.append((smallOut, sz))
+            }
+        }
+
+        // Pick smallest valid candidate that actually beats original size; otherwise preserve original cleanly.
+        if fm.fileExists(atPath: outputURL.path) {
+            try? fm.removeItem(at: outputURL)
+        }
+        if let winner = candidates.min(by: { $0.size < $1.size }), winner.size < origSize {
+            try fm.copyItem(at: winner.url, to: outputURL)
+        } else {
+            try fm.copyItem(at: inputURL, to: outputURL)
+        }
+    }
+
     private static func compressPDF(doc: PDFDocument, to outputURL: URL, dpi: Double, quality: Double, grayscale: Bool = false) throws {
         let scale = max(72.0, min(200.0, dpi)) / 72.0
         guard let consumer = CGDataConsumer(url: outputURL as CFURL) else {
@@ -353,7 +423,7 @@ struct PDFEngine {
                     : CGColorSpace(name: CGColorSpace.sRGB)
                 let bitmapInfo: UInt32 = grayscale
                     ? CGImageAlphaInfo.none.rawValue
-                    : CGImageAlphaInfo.premultipliedLast.rawValue
+                    : CGImageAlphaInfo.noneSkipLast.rawValue
 
                 guard let colorSpace,
                       let bitmapCtx = CGContext(
@@ -377,7 +447,7 @@ struct PDFEngine {
                     CGImageDestinationAddImage(
                         imgDest,
                         raster,
-                        [kCGImageDestinationLossyCompressionQuality: max(0.1, min(0.95, quality))] as CFDictionary
+                        [kCGImageDestinationLossyCompressionQuality: max(0.15, min(0.92, quality))] as CFDictionary
                     )
                     CGImageDestinationFinalize(imgDest)
                 }

@@ -137,6 +137,16 @@ def execute_recipe(
                 if on_copy_text:
                     on_copy_text(joined)
                 return [], f"Copied QR: {joined[:48]}"
+            elif target == "compress_500kb":
+                opts = replace(options, target_size_kb=500)
+                out = make_unique_output_path(src.stem, "_500kb", "jpg", out_dir, overwrite)
+                image_engine.convert_image(src, out, "jpg", opts)
+                produced = [out]
+            elif target == "compress_200kb":
+                opts = replace(options, target_size_kb=200)
+                out = make_unique_output_path(src.stem, "_200kb", "jpg", out_dir, overwrite)
+                image_engine.convert_image(src, out, "jpg", opts)
+                produced = [out]
             elif target == "square_1080":
                 opts = replace(options, image_resize_mode="square1080")
                 out = make_unique_output_path(src.stem, "_1080sq", src.suffix.lstrip(".") or "png", out_dir, overwrite)

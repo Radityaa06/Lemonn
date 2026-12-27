@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lemonn-windows"
-version = "2.2.0"
+version = "2.3.0"
 description = "Offline-first radial file converter for Windows 10 & 11 (x64 & ARM64). Developed by Jyothi Raditya C."
 readme = "README.md"
 license = { file = "LICENSE" }
