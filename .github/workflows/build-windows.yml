@@ -12,6 +12,9 @@ on:
       - "windows/**"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     strategy:
@@ -57,3 +60,14 @@ jobs:
           path: |
             windows/dist/Lemonn-${{ matrix.arch }}.exe
             windows/dist/LemonnSetup-${{ matrix.arch }}.exe
+
+      - name: Upload Windows ${{ matrix.arch }} binary to Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.0' }}
+        run: |
+          $files = Get-ChildItem -Path "dist" -Filter "*-${{ matrix.arch }}.exe" | ForEach-Object { $_.FullName }
+          if ($files.Count -gt 0) {
+            gh release upload "$env:TAG" $files --clobber
+          }
