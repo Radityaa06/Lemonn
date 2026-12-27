@@ -1,13 +1,33 @@
-# Lemonn
+<p align="center">
+  <img src="assets/lemonn-logo.png" width="112" height="112" alt="Lemonn logo" />
+</p>
 
-**Lemonn** is a 100% free, open-source (MIT), offline-first radial file converter for **macOS** and **Windows 10 & 11**. Summon the Circle over any app, drop a file onto a slice, and convert, edit, inspect, or share it locally — zero uploads, zero subscriptions, zero bloated main window.
+<h1 align="center">Lemonn</h1>
+
+<p align="center">
+  Free, open-source (MIT), offline-first radial file converter for <strong>macOS</strong> and <strong>Windows 10 &amp; 11</strong>.<br />
+  Summon the Circle over any app, drop a file onto a slice, and convert, edit, or share locally — zero uploads, zero subscriptions.
+</p>
+
+## Direct Downloads (Latest Release)
+
+| Platform | Architecture | Direct Download |
+|---|---|---|
+| **macOS 14+** (Apple Silicon & Intel) | Universal (`arm64` + `x86_64`) | [**Download Lemonn-macOS-universal.zip**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip) |
+| **Windows 10 / 11** (Standard PC) | `x64` (64-bit) | [**Download Lemonn-Windows-x64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-Windows-x64.exe) |
+| **Windows 11 ARM** (Snapdragon / Surface) | `ARM64` | [**Download Lemonn-Windows-arm64.exe**](https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-Windows-arm64.exe) |
+
+Browse all versions on the [**Releases page**](https://github.com/Radityaa06/Lemonn/releases).
+
+> **macOS Gatekeeper note**: Because the app is ad-hoc signed, if macOS warns on first launch, right-click `Lemonn.app` → **Open** (or run `xattr -dr com.apple.quarantine /Applications/Lemonn.app`).  
+> **Windows SmartScreen note**: Click **More info → Run anyway** on first launch for unsigned open-source builds.
 
 ## Platforms
 
 | Platform | Folder | Stack | Architectures |
 |---|---|---|---|
 | **macOS 14+** | [`macos/`](macos/) | Native Swift / SwiftUI / AppKit | Universal (`arm64` + `x86_64`) |
-| **Windows 10 & 11** | [`windows/`](windows/) | Python 3.10+ / PySide6 (Qt 6) / Win32 | Universal (`x64`, `ARM64`, `x86`) |
+| **Windows 10 & 11** | [`windows/`](windows/) | Python 3.10+ / PySide6 (Qt 6) / Win32 | `x64` & `ARM64` *(Qt 6 does not publish 32-bit `x86` wheels)* |
 
 ## Keyboard Controls
 
@@ -31,10 +51,10 @@ All shortcuts can be customized in **Settings**.
   - **Tools**: Instant **Background Removal**, **On-Device OCR** (Apple Vision on macOS, Windows Media OCR / Tesseract on Windows), **QR Code Reader**, **Image Collage**, Resize HD, `1080 Sq` crop, Grayscale, Rotate, PDF Merge/Split/Reverse/Rotate/Compress, Video Mute & Extract Audio, Metadata Inspector & Strip.
   - **Actions**: Copy Files/Path/Name/Folder, streaming **SHA-256** checksum, **Base64** copy (10 MB guard), Move (collision-safe + self-descendant guard), Duplicate, Reveal in Finder/Explorer, Open Terminal, Move to Trash/Recycle Bin.
 - **First-Run Introduction & Instructions** — Live interactive miniature Circle demo on Page 1 and mechanical keycap preview on Page 2.
-- **Verified Outputs & Safe Replace Original** — Checks file size, image dimensions, PDF page count, media duration, and blocks Zip-Slip archive path traversal before completing.
-- **Persistent Settings & History** — Saved locally (`UserDefaults` / `~/Library/Application Support/Lemonn/` on macOS, `%APPDATA%\Lemonn\` on Windows).
+- **Verified Outputs & Safe Replace Original** — Validates size, image dimensions, PDF page count, media duration, and blocks Zip-Slip archive traversal before completing.
+- **Persistent Settings & History** — Stored locally (`UserDefaults` / `~/Library/Application Support/Lemonn/` on macOS, `%APPDATA%\Lemonn\` on Windows).
 
-## Build & Run
+## Build From Source
 
 ### macOS (Universal `arm64` + `x86_64`)
 ```bash
@@ -43,18 +63,12 @@ swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/us
 ./scripts/build-app.sh
 cp -R dist/Lemonn.app /Applications/Lemonn.app
 ```
-See [`macos/README.md`](macos/README.md) for optional Homebrew tools (`ffmpeg`, `webp`, `exiftool`, `pandoc`, `libreoffice`).
 
-### Windows 10 & 11 (`x64`, `ARM64`, `x86`)
+### Windows 10 & 11 (`x64` / `ARM64`)
 ```powershell
 cd windows
 .\scripts\build-windows.ps1 -Arch x64 -InstallDeps
 ```
-See [`windows/README.md`](windows/README.md) for optional `winget` power-ups and Inno Setup installer details.
-
-## Automated Builds (GitHub Actions)
-- [`.github/workflows/build-macos.yml`](.github/workflows/build-macos.yml) — Runs Swift tests and produces `Lemonn-macOS-universal.zip` (`arm64` + `x86_64`).
-- [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) — Runs Python tests and produces portable `.exe` and Inno Setup installers for `x64`, `ARM64`, and `x86`.
 
 ## License
 MIT — see [`LICENSE`](LICENSE).

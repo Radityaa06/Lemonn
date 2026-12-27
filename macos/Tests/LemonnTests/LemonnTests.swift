@@ -382,7 +382,12 @@ struct LemonnTests {
         let src = tempDir.appendingPathComponent("input.png")
         try createSamplePNG(at: src, width: 240, height: 180)
 
-        let formats: [ImageOutputFormat] = [.png, .jpeg, .heic, .avif, .tiff, .bmp, .gif, .jp2, .icns, .pdf]
+        let supportedDestTypes = (CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? []
+        let canEncodeAVIF = supportedDestTypes.contains("public.avif") || ExternalTools.shared.ffmpegPath != nil
+        var formats: [ImageOutputFormat] = [.png, .jpeg, .heic, .tiff, .bmp, .gif, .jp2, .icns, .pdf]
+        if canEncodeAVIF {
+            formats.insert(.avif, at: 3)
+        }
         for fmt in formats {
             var opts = ConversionOptions()
             opts.imageFormat = fmt

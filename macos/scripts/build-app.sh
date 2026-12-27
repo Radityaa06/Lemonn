@@ -32,7 +32,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
-# Generate crisp Lemonn yellow rounded icon -> AppIcon.icns
+# Generate sleek obsidian & lemon-gold radial Lemonn icon -> AppIcon.icns
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
 rm -rf "$ICONSET_DIR"
 mkdir -p "$ICONSET_DIR"
@@ -58,37 +58,80 @@ func renderIcon(size: Int) -> Data? {
         bitsPerPixel: 0
     )!
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let nsCtx = NSGraphicsContext(bitmapImageRep: rep)!
+    nsCtx.shouldAntialias = true
+    NSGraphicsContext.current = nsCtx
+    let cg = nsCtx.cgContext
 
-    let rect = NSRect(x: s * 0.08, y: s * 0.08, width: s * 0.84, height: s * 0.84)
-    let path = NSBezierPath(roundedRect: rect, xRadius: s * 0.24, yRadius: s * 0.24)
-    let gradient = NSGradient(
-        starting: NSColor(calibratedRed: 1.0, green: 0.90, blue: 0.20, alpha: 1.0),
-        ending: NSColor(calibratedRed: 0.95, green: 0.72, blue: 0.02, alpha: 1.0)
+    // macOS HIG squircle canvas (subtle outer drop shadow margin)
+    let inset = s * 0.08
+    let rect = NSRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
+    let corner = s * 0.22
+    let squircle = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+
+    // Subtle soft shadow behind squircle
+    cg.saveGState()
+    cg.setShadow(offset: CGSize(width: 0, height: -s * 0.015), blur: s * 0.04, color: NSColor.black.withAlphaComponent(0.32).cgColor)
+    NSColor(calibratedRed: 0.085, green: 0.085, blue: 0.098, alpha: 1.0).setFill()
+    squircle.fill()
+    cg.restoreGState()
+
+    // Deep obsidian graphite vertical gradient fill
+    cg.saveGState()
+    squircle.addClip()
+    let bgGrad = NSGradient(
+        starting: NSColor(calibratedRed: 0.145, green: 0.145, blue: 0.165, alpha: 1.0),
+        ending: NSColor(calibratedRed: 0.068, green: 0.068, blue: 0.080, alpha: 1.0)
     )!
-    gradient.draw(in: path, angle: -90)
+    bgGrad.draw(in: rect, angle: -90)
 
-    // Sleek dark-slate circle hub with segmented conversion arcs
-    let center = NSPoint(x: s * 0.5, y: s * 0.48)
-    let outerR = s * 0.26
-    let darkHub = NSBezierPath(ovalIn: NSRect(x: center.x - s * 0.11, y: center.y - s * 0.11, width: s * 0.22, height: s * 0.22))
-    NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 0.95).setFill()
-    darkHub.fill()
+    // Subtle warm lemon radial glow behind center mark
+    let center = NSPoint(x: s * 0.5, y: s * 0.5)
+    let glow = NSGradient(
+        starting: NSColor(calibratedRed: 0.98, green: 0.82, blue: 0.17, alpha: 0.20),
+        ending: NSColor(calibratedRed: 0.98, green: 0.82, blue: 0.17, alpha: 0.0)
+    )!
+    glow.draw(fromCenter: center, radius: 0, toCenter: center, radius: s * 0.38, options: [])
+    cg.restoreGState()
 
-    let segments: [(CGFloat, CGFloat)] = [(20, 100), (140, 220), (260, 340)]
-    for (start, end) in segments {
-        let arc = NSBezierPath()
-        arc.appendArc(withCenter: center, radius: outerR, startAngle: start, endAngle: end, clockwise: false)
-        arc.lineWidth = max(2.0, s * 0.075)
-        arc.lineCapStyle = .round
-        NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 0.95).setStroke()
-        arc.stroke()
+    // Hairline glass rim highlight
+    NSColor.white.withAlphaComponent(0.14).setStroke()
+    squircle.lineWidth = max(1.0, s * 0.010)
+    squircle.stroke()
+
+    // Precision outer radial dial ring (subtle lemon-gold)
+    let outerRingR = s * 0.285
+    let outerRing = NSBezierPath(
+        ovalIn: NSRect(x: center.x - outerRingR, y: center.y - outerRingR, width: outerRingR * 2, height: outerRingR * 2)
+    )
+    NSColor(calibratedRed: 0.98, green: 0.82, blue: 0.17, alpha: 0.28).setStroke()
+    outerRing.lineWidth = max(1.0, s * 0.016)
+    outerRing.stroke()
+
+    // 4-circle Lemonn cross emblem (matches in-app circle.grid.cross.fill identity)
+    let dotOffset = s * 0.125
+    let dotR = s * 0.078
+    let dotPositions: [NSPoint] = [
+        NSPoint(x: center.x, y: center.y + dotOffset),
+        NSPoint(x: center.x + dotOffset, y: center.y),
+        NSPoint(x: center.x, y: center.y - dotOffset),
+        NSPoint(x: center.x - dotOffset, y: center.y),
+    ]
+    let lemonGrad = NSGradient(
+        starting: NSColor(calibratedRed: 1.0, green: 0.89, blue: 0.29, alpha: 1.0),
+        ending: NSColor(calibratedRed: 0.94, green: 0.72, blue: 0.04, alpha: 1.0)
+    )!
+    for pt in dotPositions {
+        let dotRect = NSRect(x: pt.x - dotR, y: pt.y - dotR, width: dotR * 2, height: dotR * 2)
+        let dotPath = NSBezierPath(ovalIn: dotRect)
+        lemonGrad.draw(in: dotPath, angle: -90)
     }
 
-    // Crisp green citrus leaf at top right
-    let leaf = NSBezierPath(ovalIn: NSRect(x: s * 0.50, y: s * 0.73, width: s * 0.17, height: s * 0.09))
-    NSColor(calibratedRed: 0.18, green: 0.74, blue: 0.36, alpha: 1.0).setFill()
-    leaf.fill()
+    // Crisp subtle center ring accent
+    let coreR = s * 0.032
+    let corePath = NSBezierPath(ovalIn: NSRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2))
+    NSColor.white.withAlphaComponent(0.18).setFill()
+    corePath.fill()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])

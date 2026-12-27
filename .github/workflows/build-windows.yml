@@ -1,4 +1,4 @@
-name: Build Universal Windows (x64, ARM64, x86)
+name: Build Universal Windows (x64 & ARM64)
 
 on:
   push:
@@ -24,9 +24,6 @@ jobs:
           - arch: arm64
             os: windows-11-arm
             py_arch: arm64
-          - arch: x86
-            os: windows-latest
-            py_arch: x86
     runs-on: ${{ matrix.os }}
     defaults:
       run:
