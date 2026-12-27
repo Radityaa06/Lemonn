@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Generates multi-size Windows AppIcon.ico (16..256px) using Pillow or pure-Python PNG-in-ICO fallback."""
 
 from __future__ import annotations

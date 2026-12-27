@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """On-device vision tools: Background removal (rembg), OCR (Tesseract / Windows Media OCR), QR reader."""
 
 from __future__ import annotations

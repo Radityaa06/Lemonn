@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Borderless translucent Radial Circle overlay for Windows 10/11 (Qt 6 / PySide6)."""
 
 from __future__ import annotations

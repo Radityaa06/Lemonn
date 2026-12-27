@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Recent job history store (%APPDATA%\\Lemonn\\history.json on Windows)."""
 
 from __future__ import annotations

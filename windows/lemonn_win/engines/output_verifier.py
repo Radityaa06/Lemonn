@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Output validation guard — checks existence, non-empty size, images, PDFs, and archive safety."""
 
 from __future__ import annotations

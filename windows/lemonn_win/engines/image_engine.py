@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Image conversion, resizing (incl. 1080 Sq crop), alpha flatten, watermark, and collage."""
 
 from __future__ import annotations

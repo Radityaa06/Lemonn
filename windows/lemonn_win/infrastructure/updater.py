@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Zero-cost GitHub Releases auto-updater for Windows 10 & 11 (x64 & ARM64)."""
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Optional
 import urllib.request
 
 from lemonn_win import __version__
+from lemonn_win.infrastructure.security_guard import is_trusted_update_url
 
 REPO_SLUG = "Radityaa06/Lemonn"
 LATEST_API_URL = f"https://api.github.com/repos/{REPO_SLUG}/releases/latest"
@@ -105,15 +108,19 @@ def check_for_updates(current_version: str = __version__, timeout: float = 12.0)
 
 
 def download_and_launch_update(release: AvailableRelease) -> None:
-    """Downloads the Windows installer/portable EXE and runs it cleanly."""
+    """Downloads the Windows installer/portable EXE from a trusted HTTPS GitHub host and runs it."""
     if not release.download_url or not release.asset_name:
         raise RuntimeError("No matching Windows binary found for this release.")
+    if not is_trusted_update_url(release.download_url):
+        raise RuntimeError("Blocked untrusted update download URL.")
     update_dir = Path(tempfile.gettempdir()) / "LemonnUpdate"
     update_dir.mkdir(parents=True, exist_ok=True)
     dest = update_dir / release.asset_name
 
     req = urllib.request.Request(release.download_url, headers={"User-Agent": f"Lemonn/{__version__}"})
     with urllib.request.urlopen(req, timeout=180.0) as resp, dest.open("wb") as fh:
+        if not is_trusted_update_url(resp.geturl()):
+            raise RuntimeError("Blocked untrusted update redirect.")
         while True:
             chunk = resp.read(65536)
             if not chunk:

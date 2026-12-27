@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Metadata inspection and stripping (ExifTool when available, Pillow/stat fallback)."""
 
 from __future__ import annotations

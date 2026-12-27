@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+
 import AppKit
 import SwiftUI
 
@@ -392,18 +395,22 @@ struct OnboardingView: View {
 
             Spacer(minLength: 18).frame(maxHeight: 24)
 
-            // Understated typographic spec line — no card boxes
-            HStack(spacing: 10) {
-                Text("On-device")
-                Text("·").foregroundStyle(Color.white.opacity(0.25))
-                Text("Zero uploads")
-                Text("·").foregroundStyle(Color.white.opacity(0.25))
-                Text("Remove BG, OCR & GIF")
-                Text("·").foregroundStyle(Color.white.opacity(0.25))
-                Text("Free & MIT")
+            // Understated typographic spec line & creator copyright — no card boxes
+            VStack(spacing: 6) {
+                HStack(spacing: 10) {
+                    Text("On-device")
+                    Text("·").foregroundStyle(Color.white.opacity(0.25))
+                    Text("Zero uploads")
+                    Text("·").foregroundStyle(Color.white.opacity(0.25))
+                    Text("Remove BG, OCR & GIF")
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.48))
+
+                Text("Developed by Jyothi Raditya C  ·  © 2026 All rights reserved.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.62))
             }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(Color.white.opacity(0.48))
             .opacity(animState.appeared ? 1 : 0)
             .animation(.easeOut(duration: 0.45).delay(0.24), value: animState.appeared)
 

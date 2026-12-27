@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Lemonn for Windows 10 & 11 entry point: Tray icon, Win32 global hotkey, Shift+Drag, and Circle controller."""
 
 from __future__ import annotations

@@ -31,6 +31,7 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
+strip -x "$MACOS_DIR/$APP_NAME" || true
 
 # Generate crisp Lemonn yellow rounded icon -> AppIcon.icns
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
@@ -137,9 +138,11 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.1.0</string>
+    <string>2.2.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Jyothi Raditya C. All rights reserved.</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSArchitecturePriority</key>
@@ -166,7 +169,7 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_BUNDLE"
+codesign --force --deep --options runtime --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 echo "Built universal $APP_BUNDLE"

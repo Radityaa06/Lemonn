@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Core data models, Windows keyboard presets, and two-level radial recipe catalog."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """PDF tools (to image/text, merge, split, rotate, reverse, compress) using pypdf / PyMuPDF."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Archive compression/extraction (ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ) with Zip-Slip protection."""
 
 from __future__ import annotations

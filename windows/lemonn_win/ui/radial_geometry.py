@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Exact radial wheel geometry port of macOS RadialGeometry.swift."""
 
 from __future__ import annotations

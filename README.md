@@ -5,8 +5,9 @@
 <h1 align="center">Lemonn</h1>
 
 <p align="center">
-  Free, open-source (MIT), offline-first radial file converter for <strong>macOS</strong> and <strong>Windows 10 &amp; 11</strong>.<br />
-  Summon the Circle over any app, drop a file onto a slice, and convert, edit, or share locally — zero uploads, zero subscriptions.
+  Free, offline-first radial file converter for <strong>macOS</strong> and <strong>Windows 10 &amp; 11</strong>.<br />
+  Summon the Circle over any app, drop a file onto a slice, and convert, edit, or share locally — zero uploads, zero subscriptions.<br />
+  <sub>Developed by <strong>Jyothi Raditya C</strong> · © 2026 All rights reserved.</sub>
 </p>
 
 ## Direct Downloads (Latest Release)
@@ -70,5 +71,6 @@ cd windows
 .\scripts\build-windows.ps1 -Arch x64 -InstallDeps
 ```
 
-## License
-MIT — see [`LICENSE`](LICENSE).
+## License & Copyright
+Copyright © 2026 **Jyothi Raditya C**. All rights reserved.  
+Unauthorized copying, modification, redistribution, or reverse engineering is prohibited — see [`LICENSE`](LICENSE).

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Video & Audio conversions (MP4, 1080p, 720p, GIF, MOV, WebM, MKV, MP3, WAV, M4A, FLAC, OGG, Opus)."""
 
 from __future__ import annotations

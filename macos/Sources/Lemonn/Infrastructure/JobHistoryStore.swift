@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+
 import Foundation
 
 /// Non-sensitive local operation history (Spec Section 9.2 & 9.5 — no file contents or private metadata).

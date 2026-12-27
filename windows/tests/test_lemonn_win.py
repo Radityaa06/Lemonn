@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Pure-stdlib test suite verifying LemonnWindows logic, geometry, safety guards, and packaging."""
 
 from __future__ import annotations
@@ -203,12 +205,21 @@ class LemonnWindowsTests(unittest.TestCase):
             py_compile.compile(str(py_file), doraise=True)
 
     def test_updater_version_comparison(self) -> None:
+        from lemonn_win.infrastructure.security_guard import is_trusted_update_url, verify_file_sha256
         from lemonn_win.infrastructure.updater import is_version_newer
 
         self.assertTrue(is_version_newer("v2.1.0", "2.0.0"))
         self.assertTrue(is_version_newer("2.0.1", "2.0.0"))
         self.assertFalse(is_version_newer("2.0.0", "2.0.0"))
         self.assertFalse(is_version_newer("v1.9.9", "2.0.0"))
+        self.assertTrue(is_trusted_update_url("https://github.com/Radityaa06/Lemonn/releases/download/v2.2.0/LemonnSetup-x64.exe"))
+        self.assertFalse(is_trusted_update_url("http://github.com/Radityaa06/Lemonn/releases/latest"))
+        self.assertFalse(is_trusted_update_url("https://evil.example.com/LemonnSetup-x64.exe"))
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "hello.txt"
+            p.write_bytes(b"hello")
+            self.assertTrue(verify_file_sha256(p, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
+            self.assertFalse(verify_file_sha256(p, "0" * 64))
 
 
 if __name__ == "__main__":

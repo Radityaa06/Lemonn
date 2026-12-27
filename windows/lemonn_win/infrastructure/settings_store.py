@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Cross-platform JSON settings store (%APPDATA%\\Lemonn\\settings.json on Windows)."""
 
 from __future__ import annotations

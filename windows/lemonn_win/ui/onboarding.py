@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Refined two-page first-run Introduction & Instructions window for Windows 10/11."""
 
 from __future__ import annotations
@@ -345,10 +347,16 @@ class OnboardingWindow(QWidget):
         layout.addWidget(sub)
         layout.addSpacing(20)
 
-        spec = QLabel("On-device  ·  Zero uploads  ·  Remove BG, OCR & GIF  ·  Free & MIT")
+        spec = QLabel("On-device  ·  Zero uploads  ·  Remove BG, OCR & GIF")
         spec.setAlignment(Qt.AlignmentFlag.AlignCenter)
         spec.setStyleSheet("font-size: 11.5px; color: rgba(255,255,255,0.48);")
         layout.addWidget(spec)
+        layout.addSpacing(6)
+
+        credit = QLabel("Developed by Jyothi Raditya C  ·  © 2026 All rights reserved.")
+        credit.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        credit.setStyleSheet("font-size: 11px; font-weight: 500; color: rgba(255,255,255,0.62);")
+        layout.addWidget(credit)
         layout.addStretch(1)
         return page
 

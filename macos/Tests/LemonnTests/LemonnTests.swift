@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+
 import AppKit
 import AVFoundation
 import CoreVideo
@@ -610,6 +613,11 @@ struct LemonnTests {
         #expect(UpdateManager.isVersion("2.0.1", newerThan: "2.0.0") == true)
         #expect(UpdateManager.isVersion("2.0.0", newerThan: "2.0.0") == false)
         #expect(UpdateManager.isVersion("v1.9.9", newerThan: "2.0.0") == false)
+
+        // Verify trusted HTTPS update URL guard
+        #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "https://github.com/Radityaa06/Lemonn/releases/download/v2.2.0/Lemonn-macOS-universal.zip")!) == true)
+        #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "http://github.com/Radityaa06/Lemonn/releases/latest")!) == false)
+        #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "https://evil.example.com/Lemonn.zip")!) == false)
     }
 
     @Test func newBundleOCRAndQRAndCollageAndGIFAndSHA256() async throws {

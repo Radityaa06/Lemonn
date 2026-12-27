@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+
 import AppKit
 import SwiftUI
 
@@ -6,6 +9,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         Task { @MainActor in
+            if !SecurityGuard.verifyBundleIntegrity() {
+                let alert = NSAlert()
+                alert.messageText = "Lemonn Integrity Check Failed"
+                alert.informativeText = "This copy of Lemonn appears modified or corrupted. Please reinstall from the official release."
+                alert.alertStyle = .critical
+                alert.addButton(withTitle: "Quit")
+                alert.runModal()
+                NSApp.terminate(nil)
+                return
+            }
             AppState.shared.startDragMonitor()
             UpdateManager.shared.startPeriodicChecks()
             if !AppState.shared.hasCompletedOnboarding {

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """External optional CLI tool discovery and safe subprocess runner (Windows-aware)."""
 
 from __future__ import annotations

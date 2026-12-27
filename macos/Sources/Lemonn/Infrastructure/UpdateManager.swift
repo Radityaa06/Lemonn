@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+
 import AppKit
 import Foundation
 import UserNotifications
@@ -177,6 +180,14 @@ final class UpdateManager: ObservableObject {
 
         do {
             let (tempZip, response) = try await URLSession.shared.download(from: url)
+            guard SecurityGuard.isTrustedUpdateURL(url) else {
+                statusMessage = "Blocked untrusted update source."
+                return
+            }
+            if let finalURL = response.url, !SecurityGuard.isTrustedUpdateURL(finalURL) {
+                statusMessage = "Blocked untrusted update redirect."
+                return
+            }
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 statusMessage = "Download failed."
                 return
@@ -200,11 +211,18 @@ final class UpdateManager: ObservableObject {
                 throw ConverterError.failedToLoadInput("Downloaded archive did not contain Lemonn.app.")
             }
 
-            // Strict signature check before replacing running bundle
+            // Strict signature & bundle-ID verification before replacing running bundle
             _ = try await ExternalTools.shared.runProcess(
                 executable: "/usr/bin/codesign",
                 arguments: ["--verify", "--deep", "--strict", newApp.path]
             )
+            let plistURL = newApp.appendingPathComponent("Contents/Info.plist")
+            if let data = try? Data(contentsOf: plistURL),
+               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+               let remoteID = plist["CFBundleIdentifier"] as? String,
+               remoteID != SecurityGuard.expectedBundleID {
+                throw ConverterError.failedToLoadInput("Update bundle identifier mismatch (\(remoteID)).")
+            }
 
             let targetApp = Bundle.main.bundleURL.pathExtension == "app"
                 ? Bundle.main.bundleURL

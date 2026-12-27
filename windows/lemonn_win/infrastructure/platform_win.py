@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+# Unauthorized copying, modification, or distribution is strictly prohibited.
 """Native Windows 10/11 OS integrations (graceful fallbacks on macOS/Linux for testing)."""
 
 from __future__ import annotations

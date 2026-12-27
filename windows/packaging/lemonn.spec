@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 ICON = ROOT / "assets" / "AppIcon.ico"
+VERSION_FILE = ROOT / "packaging" / "version_info.txt"
 
 a = Analysis(
     [str(ROOT / "lemonn_win" / "main.py")],
@@ -19,9 +20,10 @@ a = Analysis(
     runtime_hooks=[],
     excludes=["tkinter", "unittest", "pytest"],
     noarchive=False,
+    optimize=2,
 )
 
-pyz = PYZ(a.pure)
+pyz = PYZ(a.pure, a.zipped_data)
 
 exe = EXE(
     pyz,
@@ -38,4 +40,5 @@ exe = EXE(
     disable_windowed_traceback=False,
     argv_emulation=False,
     icon=str(ICON) if ICON.exists() else None,
+    version=str(VERSION_FILE) if VERSION_FILE.exists() else None,
 )
