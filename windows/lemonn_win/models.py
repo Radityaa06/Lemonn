@@ -196,6 +196,7 @@ class AppSettings:
     actions_modifier: str = SectionModifierChoice.WIN.value    # Shift + Win
     launch_at_startup: bool = False
     has_completed_onboarding: bool = False
+    auto_check_updates: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -207,6 +208,7 @@ class AppSettings:
             "actions_modifier": self.actions_modifier,
             "launch_at_startup": self.launch_at_startup,
             "has_completed_onboarding": self.has_completed_onboarding,
+            "auto_check_updates": self.auto_check_updates,
         }
 
     @classmethod
@@ -221,6 +223,7 @@ class AppSettings:
             actions_modifier=data.get("actions_modifier", SectionModifierChoice.WIN.value),
             launch_at_startup=bool(data.get("launch_at_startup", False)),
             has_completed_onboarding=bool(data.get("has_completed_onboarding", False)),
+            auto_check_updates=bool(data.get("auto_check_updates", True)),
         )
 
 

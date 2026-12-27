@@ -11,9 +11,11 @@ from typing import Optional
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QMimeData, QTimer, QUrl, Signal, QObject
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
 
+from lemonn_win import __version__
 from lemonn_win.engines import actions_engine, coordinator, metadata_engine
+from lemonn_win.infrastructure import updater
 from lemonn_win.infrastructure.history_store import HistoryStore
 from lemonn_win.infrastructure.platform_win import (
     IS_WINDOWS,
@@ -67,16 +69,13 @@ def make_lemonn_icon() -> QIcon:
     pm.fill(QColor(0, 0, 0, 0))
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.setBrush(QColor("#18181C"))
-    p.setPen(QColor(255, 255, 255, 36))
-    p.drawRoundedRect(4, 4, 56, 56, 14, 14)
-    p.setBrush(QColor(0, 0, 0, 0))
-    p.setPen(QColor(250, 208, 44, 80))
-    p.drawEllipse(13, 13, 38, 38)
     p.setBrush(QColor("#FAD02C"))
     p.setPen(QColor(0, 0, 0, 0))
-    for dx, dy in ((32, 22), (42, 32), (32, 42), (22, 32)):
-        p.drawEllipse(dx - 5, dy - 5, 10, 10)
+    p.drawRoundedRect(4, 4, 56, 56, 15, 15)
+    p.setBrush(QColor("#1F1F23"))
+    p.drawEllipse(24, 24, 16, 16)
+    p.setBrush(QColor("#2DBD5C"))
+    p.drawEllipse(34, 8, 12, 6)
     p.end()
     return QIcon(pm)
 
@@ -88,6 +87,8 @@ class LemonnBridge(QObject):
     copy_text = Signal(str)
     reveal_paths = Signal(list)
     history_updated = Signal(object)  # JobHistoryEntry
+    update_found = Signal(object, bool)  # (AvailableRelease, user_initiated)
+    update_status = Signal(str)
 
 
 class LemonnApp:
@@ -110,6 +111,10 @@ class LemonnApp:
         self.bridge.copy_text.connect(lambda txt: QGuiApplication.clipboard().setText(txt))
         self.bridge.reveal_paths.connect(reveal_in_explorer)
         self.bridge.history_updated.connect(self._append_history_on_ui_thread)
+        self.bridge.update_found.connect(self._on_update_found)
+        self.bridge.update_status.connect(lambda msg: self._show_tray_toast("Lemonn Updates", msg))
+        self._available_release = None
+        self._last_notified_tag: Optional[str] = None
 
         self.wheel = RadialWheelWidget(lambda: self.settings)
         self.wheel.recipe_triggered.connect(self._on_recipe_triggered)
@@ -137,6 +142,14 @@ class LemonnApp:
         self._drag_timer.setInterval(80)
         self._drag_timer.timeout.connect(self._poll_shift_drag)
         self._drag_timer.start()
+
+        # Periodic auto-update check (6s after launch + every 12h)
+        if self.settings.auto_check_updates:
+            QTimer.singleShot(6000, lambda: self._check_updates(user_initiated=False))
+        self._update_timer = QTimer(self.qt_app)
+        self._update_timer.setInterval(12 * 3600 * 1000)
+        self._update_timer.timeout.connect(lambda: self.settings.auto_check_updates and self._check_updates(False))
+        self._update_timer.start()
 
         # First-run check
         if not self.settings.has_completed_onboarding:
@@ -201,12 +214,19 @@ class LemonnApp:
                 menu.addAction(h_act)
 
         menu.addSeparator()
+        if self._available_release is not None:
+            upd_act = QAction(f"Update Available: {self._available_release.tag_name}", menu)
+            upd_act.triggered.connect(lambda: self._prompt_install_update(self._available_release))
+            menu.addAction(upd_act)
+        check_act = QAction(f"Check for Updates (v{__version__})", menu)
+        check_act.triggered.connect(lambda: self._check_updates(user_initiated=True))
         guide_act = QAction("Welcome Guide...", menu)
         guide_act.triggered.connect(self._open_guide)
         settings_act = QAction("Settings...", menu)
         settings_act.triggered.connect(self._open_settings)
         quit_act = QAction("Quit Lemonn", menu)
         quit_act.triggered.connect(self.qt_app.quit)
+        menu.addAction(check_act)
         menu.addAction(guide_act)
         menu.addAction(settings_act)
         menu.addAction(quit_act)
@@ -222,9 +242,54 @@ class LemonnApp:
             self.settings_window = SettingsWindow(self.settings)
             self.settings_window.settings_changed.connect(self._apply_settings)
             self.settings_window.replay_guide.connect(self._open_guide)
+            self.settings_window.check_updates_requested.connect(lambda: self._check_updates(user_initiated=True))
         self.settings_window.show()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
+
+    def _check_updates(self, user_initiated: bool) -> None:
+        def _worker() -> None:
+            try:
+                rel = updater.check_for_updates(current_version=__version__)
+                if rel is not None:
+                    self.bridge.update_found.emit(rel, user_initiated)
+                elif user_initiated:
+                    self.bridge.update_status.emit(f"You're up to date (v{__version__}).")
+            except Exception as exc:
+                if user_initiated:
+                    self.bridge.update_status.emit(f"Update check failed: {exc}")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_update_found(self, release, user_initiated: bool) -> None:
+        self._available_release = release
+        self._rebuild_tray_menu()
+        if user_initiated or self._last_notified_tag != release.tag_name:
+            self._last_notified_tag = release.tag_name
+            self._show_tray_toast(
+                f"Lemonn {release.tag_name} Available",
+                "Click 'Update Available' in the tray menu to download and install.",
+            )
+            if user_initiated:
+                self._prompt_install_update(release)
+
+    def _prompt_install_update(self, release) -> None:
+        if release is None:
+            return
+        reply = QMessageBox.question(
+            None,
+            f"Lemonn {release.tag_name} Available",
+            f"A new version ({release.tag_name}) is available. Current version: v{__version__}.\n\nDownload and install now?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self._show_tray_toast("Lemonn Updates", f"Downloading {release.tag_name}...")
+            def _dl() -> None:
+                try:
+                    updater.download_and_launch_update(release)
+                except Exception as exc:
+                    self.bridge.update_status.emit(f"Update download failed: {exc}")
+            threading.Thread(target=_dl, daemon=True).start()
 
     def _apply_settings(self, updated: AppSettings) -> None:
         prev_startup = self.settings.launch_at_startup

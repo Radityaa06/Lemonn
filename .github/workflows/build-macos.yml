@@ -12,6 +12,9 @@ on:
       - "macos/**"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-macos:
     runs-on: macos-15
@@ -38,3 +41,9 @@ jobs:
         with:
           name: Lemonn-macOS-universal
           path: macos/dist/Lemonn-macOS-universal.zip
+
+      - name: Upload macOS Universal zip to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" dist/Lemonn-macOS-universal.zip --clobber

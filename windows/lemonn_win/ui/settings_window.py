@@ -31,6 +31,7 @@ from lemonn_win.models import (
 class SettingsWindow(QWidget):
     settings_changed = Signal(object)  # AppSettings
     replay_guide = Signal()
+    check_updates_requested = Signal()
 
     def __init__(self, settings: AppSettings, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -78,6 +79,11 @@ class SettingsWindow(QWidget):
         self._shift_drag_cb.setChecked(settings.enable_shift_drag_wheel)
         self._shift_drag_cb.toggled.connect(self._emit_update)
         hk_form.addRow("", self._shift_drag_cb)
+
+        self._auto_update_cb = QCheckBox("Automatically check for updates and notify")
+        self._auto_update_cb.setChecked(settings.auto_check_updates)
+        self._auto_update_cb.toggled.connect(self._emit_update)
+        hk_form.addRow("", self._auto_update_cb)
         layout.addWidget(hk_box)
 
         # Section switchers
@@ -139,6 +145,9 @@ class SettingsWindow(QWidget):
         guide_btn = QPushButton("Show Welcome Guide...")
         guide_btn.clicked.connect(self.replay_guide.emit)
         btn_row.addWidget(guide_btn)
+        upd_btn = QPushButton("Check for Updates")
+        upd_btn.clicked.connect(self.check_updates_requested.emit)
+        btn_row.addWidget(upd_btn)
         btn_row.addStretch(1)
         if missing_ids:
             winget_cmd = " && ".join(f"winget install -e --id {wid}" for wid in missing_ids)
@@ -161,6 +170,7 @@ class SettingsWindow(QWidget):
         self._settings.global_hotkey = self._hotkey_combo.currentData()
         self._settings.launch_at_startup = self._startup_cb.isChecked()
         self._settings.enable_shift_drag_wheel = self._shift_drag_cb.isChecked()
+        self._settings.auto_check_updates = self._auto_update_cb.isChecked()
         self._settings.convert_modifier = self._conv_mod.currentData()
         self._settings.tools_modifier = self._tools_mod.currentData()
         self._settings.actions_modifier = self._act_mod.currentData()

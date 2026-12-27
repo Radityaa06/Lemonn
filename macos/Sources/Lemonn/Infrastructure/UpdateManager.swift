@@ -1,0 +1,272 @@
+import AppKit
+import Foundation
+import UserNotifications
+
+struct AvailableRelease: Equatable {
+    let tagName: String
+    let version: String
+    let notes: String
+    let htmlURL: URL
+    let downloadURL: URL?
+    let assetName: String?
+}
+
+@MainActor
+final class UpdateManager: ObservableObject {
+    static let shared = UpdateManager()
+
+    static let repoSlug = "Radityaa06/Lemonn"
+    static let latestAPIURL = URL(string: "https://api.github.com/repos/\(repoSlug)/releases/latest")!
+    static let autoCheckDefaultsKey = "lemonn.autoCheckUpdates"
+    static let macAssetName = "Lemonn-macOS-universal.zip"
+
+    @Published var autoCheckEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoCheckEnabled, forKey: Self.autoCheckDefaultsKey) }
+    }
+    @Published var isChecking = false
+    @Published var isDownloading = false
+    @Published var statusMessage: String?
+    @Published var availableRelease: AvailableRelease?
+
+    private var periodicTimer: Timer?
+    private var lastNotifiedTag: String?
+
+    var currentVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1.0"
+    }
+
+    private init() {
+        if UserDefaults.standard.object(forKey: Self.autoCheckDefaultsKey) == nil {
+            autoCheckEnabled = true
+        } else {
+            autoCheckEnabled = UserDefaults.standard.bool(forKey: Self.autoCheckDefaultsKey)
+        }
+    }
+
+    func startPeriodicChecks() {
+        if autoCheckEnabled {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
+                Task { @MainActor in
+                    await self?.checkForUpdates(userInitiated: false)
+                }
+            }
+        }
+        periodicTimer?.invalidate()
+        periodicTimer = Timer.scheduledTimer(withTimeInterval: 12 * 3600, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.autoCheckEnabled else { return }
+                await self.checkForUpdates(userInitiated: false)
+            }
+        }
+    }
+
+    /// Semantic version comparator (`"2.1.0"` > `"2.0.0"`, strips leading `"v"`).
+    nonisolated static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
+        let parse: (String) -> [Int] = { raw in
+            raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+                .split(separator: "-")
+                .first
+                .map { $0.split(separator: ".").map { Int($0) ?? 0 } } ?? [0]
+        }
+        let a = parse(candidate)
+        let b = parse(current)
+        let n = max(a.count, b.count)
+        for i in 0..<n {
+            let av = i < a.count ? a[i] : 0
+            let bv = i < b.count ? b[i] : 0
+            if av != bv { return av > bv }
+        }
+        return false
+    }
+
+    func checkForUpdates(userInitiated: Bool) async {
+        guard !isChecking, !isDownloading else { return }
+        isChecking = true
+        if userInitiated { statusMessage = "Checking for updates..." }
+        defer { isChecking = false }
+
+        do {
+            var req = URLRequest(url: Self.latestAPIURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            req.setValue("Lemonn/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                if userInitiated { statusMessage = "Could not reach GitHub Releases." }
+                return
+            }
+
+            let decoded = try JSONDecoder().decode(GitHubReleaseDTO.self, from: data)
+            let remoteVersion = decoded.tagName.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+
+            if Self.isVersion(remoteVersion, newerThan: currentVersion) {
+                let asset = decoded.assets.first(where: { $0.name == Self.macAssetName })
+                    ?? decoded.assets.first(where: { $0.name.lowercased().hasSuffix(".zip") && $0.name.lowercased().contains("mac") })
+                let release = AvailableRelease(
+                    tagName: decoded.tagName,
+                    version: remoteVersion,
+                    notes: decoded.body ?? "",
+                    htmlURL: URL(string: decoded.htmlURL) ?? URL(string: "https://github.com/\(Self.repoSlug)/releases/latest")!,
+                    downloadURL: asset.flatMap { URL(string: $0.browserDownloadURL) },
+                    assetName: asset?.name
+                )
+                availableRelease = release
+                statusMessage = "Update available: \(release.tagName)"
+                if userInitiated || lastNotifiedTag != release.tagName {
+                    lastNotifiedTag = release.tagName
+                    await postSystemNotification(for: release)
+                    if userInitiated {
+                        presentUpdateAlert(for: release)
+                    }
+                }
+            } else {
+                availableRelease = nil
+                if userInitiated {
+                    statusMessage = "You're up to date (v\(currentVersion))."
+                }
+            }
+        } catch {
+            if userInitiated {
+                statusMessage = "Update check failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func postSystemNotification(for release: AvailableRelease) async {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Lemonn \(release.tagName) Available"
+        content.body = "Click 'Check for Updates' in the Menu Bar to install the latest version."
+        content.sound = .default
+        let req = UNNotificationRequest(identifier: "lemonn.update.\(release.tagName)", content: content, trigger: nil)
+        try? await center.add(req)
+    }
+
+    func presentUpdateAlert(for release: AvailableRelease) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Lemonn \(release.tagName) is available"
+        let snippet = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let preview = snippet.isEmpty ? "A new version of Lemonn is ready to install." : String(snippet.prefix(420))
+        alert.informativeText = "Current version: v\(currentVersion)\n\n\(preview)"
+        alert.alertStyle = .informational
+        if release.downloadURL != nil {
+            alert.addButton(withTitle: "Download & Install")
+        }
+        alert.addButton(withTitle: "View on GitHub")
+        alert.addButton(withTitle: "Later")
+
+        let response = alert.runModal()
+        if release.downloadURL != nil && response == .alertFirstButtonReturn {
+            Task { await downloadAndInstall(release) }
+        } else if (release.downloadURL != nil && response == .alertSecondButtonReturn)
+                    || (release.downloadURL == nil && response == .alertFirstButtonReturn) {
+            NSWorkspace.shared.open(release.htmlURL)
+        }
+    }
+
+    func downloadAndInstall(_ release: AvailableRelease) async {
+        guard let url = release.downloadURL, !isDownloading else { return }
+        isDownloading = true
+        statusMessage = "Downloading \(release.tagName)..."
+        defer { isDownloading = false }
+
+        do {
+            let (tempZip, response) = try await URLSession.shared.download(from: url)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                statusMessage = "Download failed."
+                return
+            }
+
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("LemonnUpdate-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+
+            let zipDest = staging.appendingPathComponent("Lemonn.zip")
+            try FileManager.default.moveItem(at: tempZip, to: zipDest)
+
+            statusMessage = "Verifying update..."
+            _ = try await ExternalTools.shared.runProcess(
+                executable: "/usr/bin/ditto",
+                arguments: ["-x", "-k", zipDest.path, staging.path]
+            )
+
+            let newApp = staging.appendingPathComponent("Lemonn.app", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: newApp.path) else {
+                throw ConverterError.failedToLoadInput("Downloaded archive did not contain Lemonn.app.")
+            }
+
+            // Strict signature check before replacing running bundle
+            _ = try await ExternalTools.shared.runProcess(
+                executable: "/usr/bin/codesign",
+                arguments: ["--verify", "--deep", "--strict", newApp.path]
+            )
+
+            let targetApp = Bundle.main.bundleURL.pathExtension == "app"
+                ? Bundle.main.bundleURL
+                : URL(fileURLWithPath: "/Applications/Lemonn.app")
+
+            let targetParent = targetApp.deletingLastPathComponent()
+            guard FileManager.default.isWritableFile(atPath: targetParent.path) else {
+                statusMessage = "Extracted update — drag Lemonn.app into Applications."
+                NSWorkspace.shared.activateFileViewerSelecting([newApp])
+                return
+            }
+
+            statusMessage = "Installing \(release.tagName) & restarting..."
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let scriptPath = staging.appendingPathComponent("apply_update.sh")
+            let script = """
+            #!/bin/sh
+            PID=\(pid)
+            while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+            rm -rf "\(targetApp.path).old"
+            mv "\(targetApp.path)" "\(targetApp.path).old" 2>/dev/null || true
+            cp -R "\(newApp.path)" "\(targetApp.path)"
+            xattr -dr com.apple.quarantine "\(targetApp.path)" 2>/dev/null || true
+            rm -rf "\(targetApp.path).old" "\(staging.path)"
+            /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(targetApp.path)" 2>/dev/null || true
+            open "\(targetApp.path)"
+            """
+            try script.write(to: scriptPath, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptPath.path)
+
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+            proc.arguments = [scriptPath.path]
+            try proc.run()
+
+            NSApp.terminate(nil)
+        } catch {
+            statusMessage = "Update failed: \(error.localizedDescription)"
+        }
+    }
+
+    private struct GitHubReleaseDTO: Decodable {
+        let tagName: String
+        let htmlURL: String
+        let body: String?
+        let assets: [AssetDTO]
+
+        enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name"
+            case htmlURL = "html_url"
+            case body
+            case assets
+        }
+
+        struct AssetDTO: Decodable {
+            let name: String
+            let browserDownloadURL: String
+
+            enum CodingKeys: String, CodingKey {
+                case name
+                case browserDownloadURL = "browser_download_url"
+            }
+        }
+    }
+}

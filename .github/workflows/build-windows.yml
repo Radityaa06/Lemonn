@@ -65,7 +65,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.0' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.1.0' }}
         run: |
           $files = Get-ChildItem -Path "dist" -Filter "*-${{ matrix.arch }}.exe" | ForEach-Object { $_.FullName }
           if ($files.Count -gt 0) {

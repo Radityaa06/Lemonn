@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         Task { @MainActor in
             AppState.shared.startDragMonitor()
+            UpdateManager.shared.startPeriodicChecks()
             if !AppState.shared.hasCompletedOnboarding {
                 // First-time launch: show Introduction & Instructions before opening the Circle
                 AppState.shared.showOnboarding(startingAt: .intro)
@@ -90,6 +91,7 @@ struct StudioContentView: View {
 
 struct MenuBarPopoverView: View {
     @ObservedObject var appState: AppState
+    @ObservedObject private var updater = UpdateManager.shared
     let onOpenCircle: () -> Void
     let onOpenStudio: () -> Void
 
@@ -153,6 +155,33 @@ struct MenuBarPopoverView: View {
                 }
             }
 
+            if let rel = updater.availableRelease {
+                Button {
+                    updater.presentUpdateAlert(for: rel)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .foregroundStyle(Color.lemonAccent)
+                        Text("Update Available: \(rel.tagName)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("Install")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.lemonAccent)
+                            .clipShape(Capsule())
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(Color.lemonAccent.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+
             Divider()
 
             HStack {
@@ -168,12 +197,12 @@ struct MenuBarPopoverView: View {
                 .buttonStyle(.borderless)
                 Text("•")
                     .foregroundStyle(.tertiary)
-                Button("Batch...") {
-                    onOpenStudio()
+                Button("Updates") {
+                    Task { await updater.checkForUpdates(userInitiated: true) }
                 }
                 .buttonStyle(.borderless)
                 Spacer()
-                Button("Quit Lemonn") {
+                Button("Quit") {
                     NSApp.terminate(nil)
                 }
                 .buttonStyle(.borderless)

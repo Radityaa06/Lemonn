@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var appState: AppState
+    @ObservedObject private var updater = UpdateManager.shared
 
     private var missingBrewFormulae: [String] {
         appState.optionalTools.filter { !$0.isInstalled }.map(\.brewFormula)
@@ -76,6 +77,35 @@ struct SettingsView: View {
                 Toggle("Overwrite existing files", isOn: $appState.options.overwriteExisting)
                 Toggle("Move original to Trash after verified conversion", isOn: $appState.options.replaceOriginalMoveToTrash)
                 Toggle("Reveal converted files in Finder", isOn: $appState.options.revealInFinderOnFinish)
+            }
+
+            Section("Updates") {
+                Toggle("Automatically check for updates", isOn: $updater.autoCheckEnabled)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Current version: v\(updater.currentVersion)")
+                            .font(.caption.weight(.medium))
+                        if let msg = updater.statusMessage {
+                            Text(msg)
+                                .font(.caption2)
+                                .foregroundStyle(updater.availableRelease != nil ? Color.lemonAccent : .secondary)
+                        }
+                    }
+                    Spacer()
+                    if let rel = updater.availableRelease {
+                        Button("Install \(rel.tagName)") {
+                            Task { await updater.downloadAndInstall(rel) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.lemonAccent)
+                        .disabled(updater.isDownloading)
+                    } else {
+                        Button(updater.isChecking ? "Checking..." : "Check Now") {
+                            Task { await updater.checkForUpdates(userInitiated: true) }
+                        }
+                        .disabled(updater.isChecking)
+                    }
+                }
             }
 
             Section("Help & Getting Started") {

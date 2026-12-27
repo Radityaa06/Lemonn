@@ -604,6 +604,12 @@ struct LemonnTests {
         for name in OnboardingView.introIconNames + OnboardingView.instructionIconNames {
             #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Missing SF Symbol: \(name)")
         }
+
+        // Verify semantic version comparator used by auto-updater
+        #expect(UpdateManager.isVersion("v2.1.0", newerThan: "2.0.0") == true)
+        #expect(UpdateManager.isVersion("2.0.1", newerThan: "2.0.0") == true)
+        #expect(UpdateManager.isVersion("2.0.0", newerThan: "2.0.0") == false)
+        #expect(UpdateManager.isVersion("v1.9.9", newerThan: "2.0.0") == false)
     }
 
     @Test func newBundleOCRAndQRAndCollageAndGIFAndSHA256() async throws {

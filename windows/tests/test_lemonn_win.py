@@ -202,6 +202,14 @@ class LemonnWindowsTests(unittest.TestCase):
         for py_file in py_files:
             py_compile.compile(str(py_file), doraise=True)
 
+    def test_updater_version_comparison(self) -> None:
+        from lemonn_win.infrastructure.updater import is_version_newer
+
+        self.assertTrue(is_version_newer("v2.1.0", "2.0.0"))
+        self.assertTrue(is_version_newer("2.0.1", "2.0.0"))
+        self.assertFalse(is_version_newer("2.0.0", "2.0.0"))
+        self.assertFalse(is_version_newer("v1.9.9", "2.0.0"))
+
 
 if __name__ == "__main__":
     unittest.main()
