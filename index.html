@@ -161,10 +161,10 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 
 <section class="dark" id="download"><div class="wrap">
   <h2>Get Lemonn</h2>
-<div class="download-proof" aria-live="polite" aria-label="GitHub-reported downloads for the latest macOS release">
+<div class="download-proof" aria-live="polite" aria-label="Website macOS download clicks">
     <span class="count" id="download-count">—</span>
-    <span class="label">GitHub downloads</span>
-    <p class="note" id="download-count-note">Latest macOS release · loading live count…</p>
+    <span class="label">Website download clicks</span>
+    <p class="note" id="download-count-note">Loading website click count…</p>
   </div>
     <div class="dl">
     <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip" title="Download Lemonn v1.0.3 for macOS">macOS 14+ (universal · v1.0.3)</a>
@@ -243,24 +243,35 @@ addEventListener("keydown",e=>{
 const copy=document.querySelector(".copy");
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById("cmd").textContent);copy.textContent="Copied"}catch{copy.textContent="Select the text to copy it"}};
 
+const LEMONN_VOUX_COUNTER_ID="q1k0r6pf";
+const LEMONN_VOUX_BASE="https://lemonn-download-counter.onrender.com";
+const macDownloadLink=document.querySelector('#download a.btn[href*="Lemonn-macOS-universal.zip"]');
 async function loadLemonnDownloadCount(){
   const count=document.getElementById("download-count");
   const note=document.getElementById("download-count-note");
   if(!count||!note)return;
   try{
-    const response=await fetch("https://api.github.com/repos/Radityaa06/Lemonn/releases/latest",{
-      headers:{Accept:"application/vnd.github+json"}
-    });
-    if(!response.ok)throw new Error("GitHub API unavailable");
-    const release=await response.json();
-    const asset=(release.assets||[]).find(a=>a.name==="Lemonn-macOS-universal.zip");
-    if(!asset)throw new Error("Latest macOS asset not found");
-    count.textContent=Number(asset.download_count).toLocaleString("en-IN");
-    note.textContent="Downloads of the latest macOS release asset ("+release.tag_name+"). GitHub count; not unique users.";
+    const response=await fetch(LEMONN_VOUX_BASE+"/api/counters/"+LEMONN_VOUX_COUNTER_ID,{cache:"no-store"});
+    if(!response.ok)throw new Error("Counter API unavailable");
+    const data=await response.json();
+    const value=Number(data.counter&&data.counter.value);
+    if(!Number.isFinite(value))throw new Error("Invalid counter value");
+    count.textContent=value.toLocaleString("en-IN");
+    note.textContent="Clicks on the macOS download button from this website. Every click is counted.";
   }catch(error){
     count.textContent="—";
-    note.textContent="Live download count temporarily unavailable. View the verified GitHub release.";
+    note.textContent="Website download-click count temporarily unavailable.";
   }
+}
+if(macDownloadLink){
+  macDownloadLink.addEventListener("click",()=>{
+    const count=document.getElementById("download-count");
+    const current=Number((count&&count.textContent||"").replace(/,/g,""));
+    if(count&&Number.isFinite(current))count.textContent=(current+1).toLocaleString("en-IN");
+    fetch(LEMONN_VOUX_BASE+"/embed/"+LEMONN_VOUX_COUNTER_ID+".js",{
+      method:"GET",mode:"no-cors",cache:"no-store",keepalive:true
+    }).catch(()=>{});
+  });
 }
 loadLemonnDownloadCount();
 </script>
