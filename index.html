@@ -97,16 +97,16 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 .download-proof .note{width:100%;font-size:13px;color:#c8c5b8}
 
 /* Website support query box */
-.support-wrap{padding:clamp(3rem,7vw,6rem) 0;background:#f4f0df;color:#25251f}
-.support-card{max-width:760px;margin:0 auto;background:#fffdf4;border:1px solid rgba(37,37,31,.14);border-radius:22px;padding:clamp(1.25rem,4vw,2.5rem);box-shadow:0 18px 55px rgba(37,37,31,.08)}
+.support-wrap{padding:clamp(2.5rem,5vw,4.5rem) 0;background:#33312e;color:#fffbe6;border-top:1px solid rgba(255,251,230,.12)}
+.support-card{max-width:760px;margin:0 auto;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none}
 .support-card h2{margin:0 0 .5rem}
-.support-card>p{color:#66645c;max-width:58ch}
+.support-card>p{color:rgba(255,251,230,.72);max-width:58ch}
 .support-form{display:grid;gap:1rem;margin-top:1.5rem}
 .support-form label{display:grid;gap:.45rem;font-weight:650}
-.support-form input,.support-form select,.support-form textarea{width:100%;font:inherit;color:#25251f;background:#fff;border:1px solid #c9c5b5;border-radius:10px;padding:.85rem 1rem;outline-offset:3px}
+.support-form input,.support-form select,.support-form textarea{width:100%;font:inherit;color:#fffbe6;background:#41403b;border:1px solid #68665e;border-radius:10px;padding:.85rem 1rem;outline-offset:3px}
 .support-form textarea{min-height:145px;resize:vertical}
 .support-form button{justify-self:start;border:0;border-radius:999px;background:#f4dc22;color:#222;font:inherit;font-weight:750;padding:.85rem 1.4rem;cursor:pointer}
-.support-form button:disabled{opacity:.6;cursor:wait}
+.support-form button:disabled{opacity:.6;cursor:wait}\n.support-form button:hover{filter:brightness(1.06)}\n.support-card small{color:rgba(255,251,230,.62)}
 .support-status{min-height:1.5em;margin:0;font-weight:650}
 .support-hp{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 @media(max-width:600px){.support-card{border-radius:16px}.support-form button{width:100%}}
@@ -175,6 +175,23 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 </section>
 
 
+
+
+<section class="dark" id="download"><div class="wrap">
+  <h2>Get Lemonn</h2>
+<div class="download-proof" aria-live="polite" aria-label="Website macOS download clicks">
+    <span class="count" id="download-count">—</span>
+    <span class="label">Website download clicks</span>
+    <p class="note" id="download-count-note">Loading website click count…</p>
+  </div>
+    <div class="dl">
+    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip" title="Download Lemonn v1.0.3 for macOS">macOS 14+ (universal · v1.0.3)</a>
+    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 10/11 (x64)<small>In development</small></a>
+    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 11 (ARM64)<small>In development</small></a>
+  </div>
+  <p>Windows versions are currently under development. Only the macOS download is available.</p>
+</div></section>
+
 <section class="support-wrap" id="support">
   <div class="wrap">
     <div class="support-card">
@@ -206,21 +223,6 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
     </div>
   </div>
 </section>
-
-<section class="dark" id="download"><div class="wrap">
-  <h2>Get Lemonn</h2>
-<div class="download-proof" aria-live="polite" aria-label="Website macOS download clicks">
-    <span class="count" id="download-count">—</span>
-    <span class="label">Website download clicks</span>
-    <p class="note" id="download-count-note">Loading website click count…</p>
-  </div>
-    <div class="dl">
-    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip" title="Download Lemonn v1.0.3 for macOS">macOS 14+ (universal · v1.0.3)</a>
-    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 10/11 (x64)<small>In development</small></a>
-    <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 11 (ARM64)<small>In development</small></a>
-  </div>
-  <p>Windows versions are currently under development. Only the macOS download is available.</p>
-</div></section>
 
 <footer class="wrap">© 2026 Jyothi Raditya C. All rights reserved. <a href="https://github.com/Radityaa06/Lemonn">View on GitHub</a></footer>
 
