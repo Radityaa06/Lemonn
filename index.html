@@ -243,18 +243,17 @@ addEventListener("keydown",e=>{
 const copy=document.querySelector(".copy");
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById("cmd").textContent);copy.textContent="Copied"}catch{copy.textContent="Select the text to copy it"}};
 
-const LEMONN_VOUX_COUNTER_ID="q1k0r6pf";
-const LEMONN_VOUX_BASE="https://lemonn-download-counter.onrender.com";
+const LEMONN_COUNTER_API="https://lemonn-download-counter.jyothiradithya6675.workers.dev";
 const macDownloadLink=document.querySelector('#download a.btn[href*="Lemonn-macOS-universal.zip"]');
 async function loadLemonnDownloadCount(){
   const count=document.getElementById("download-count");
   const note=document.getElementById("download-count-note");
   if(!count||!note)return;
   try{
-    const response=await fetch(LEMONN_VOUX_BASE+"/api/counters/"+LEMONN_VOUX_COUNTER_ID,{cache:"no-store"});
+    const response=await fetch(LEMONN_COUNTER_API+"/api/count",{cache:"no-store"});
     if(!response.ok)throw new Error("Counter API unavailable");
     const data=await response.json();
-    const value=Number(data.counter&&data.counter.value);
+    const value=Number(data.clicks);
     if(!Number.isFinite(value))throw new Error("Invalid counter value");
     count.textContent=value.toLocaleString("en-IN");
     note.textContent="Clicks on the macOS download button from this website. Every click is counted.";
@@ -265,11 +264,11 @@ async function loadLemonnDownloadCount(){
 }
 if(macDownloadLink){
   macDownloadLink.addEventListener("click",()=>{
-    const count=document.getElementById("download-count");
-    const current=Number((count&&count.textContent||"").replace(/,/g,""));
-    if(count&&Number.isFinite(current))count.textContent=(current+1).toLocaleString("en-IN");
-    fetch(LEMONN_VOUX_BASE+"/embed/"+LEMONN_VOUX_COUNTER_ID+".js",{
-      method:"GET",mode:"no-cors",cache:"no-store",keepalive:true
+    fetch(LEMONN_COUNTER_API+"/api/click",{method:"POST",mode:"cors",cache:"no-store",keepalive:true}).then(async response=>{
+      if(!response.ok)throw new Error("Counter update failed");
+      const data=await response.json();
+      const count=document.getElementById("download-count");
+      if(count&&Number.isFinite(Number(data.clicks)))count.textContent=Number(data.clicks).toLocaleString("en-IN");
     }).catch(()=>{});
   });
 }
