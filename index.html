@@ -95,6 +95,21 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 .download-proof .count{font-size:clamp(30px,5vw,44px);font-weight:800;line-height:1;color:var(--y);font-variant-numeric:tabular-nums}
 .download-proof .label{font-size:16px;font-weight:600;color:var(--pith)}
 .download-proof .note{width:100%;font-size:13px;color:#c8c5b8}
+
+/* Website support query box */
+.support-wrap{padding:clamp(3rem,7vw,6rem) 0;background:#f4f0df;color:#25251f}
+.support-card{max-width:760px;margin:0 auto;background:#fffdf4;border:1px solid rgba(37,37,31,.14);border-radius:22px;padding:clamp(1.25rem,4vw,2.5rem);box-shadow:0 18px 55px rgba(37,37,31,.08)}
+.support-card h2{margin:0 0 .5rem}
+.support-card>p{color:#66645c;max-width:58ch}
+.support-form{display:grid;gap:1rem;margin-top:1.5rem}
+.support-form label{display:grid;gap:.45rem;font-weight:650}
+.support-form input,.support-form select,.support-form textarea{width:100%;font:inherit;color:#25251f;background:#fff;border:1px solid #c9c5b5;border-radius:10px;padding:.85rem 1rem;outline-offset:3px}
+.support-form textarea{min-height:145px;resize:vertical}
+.support-form button{justify-self:start;border:0;border-radius:999px;background:#f4dc22;color:#222;font:inherit;font-weight:750;padding:.85rem 1.4rem;cursor:pointer}
+.support-form button:disabled{opacity:.6;cursor:wait}
+.support-status{min-height:1.5em;margin:0;font-weight:650}
+.support-hp{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+@media(max-width:600px){.support-card{border-radius:16px}.support-form button{width:100%}}
 </style>
 </head>
 <body>
@@ -157,6 +172,39 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
   <details><summary>Where are settings and history kept?</summary><p>On your computer: in Application Support on macOS and in %APPDATA%\Lemonn on Windows.</p></details>
   <details><summary>Windows SmartScreen blocks the installer</summary><p>Click More info, then Run anyway. You may see this on first launch because the build is unsigned.</p></details>
   <details><summary>macOS says it can’t open the app</summary><p>Because this build is ad-hoc signed (not yet Apple-notarized), click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> — or install &amp; launch directly with one Terminal command:</p><code id="cmd">curl -L https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip -o /tmp/Lemonn.zip &amp;&amp; ditto -x -k /tmp/Lemonn.zip /Applications &amp;&amp; xattr -dr com.apple.quarantine /Applications/Lemonn.app &amp;&amp; rm /tmp/Lemonn.zip &amp;&amp; open /Applications/Lemonn.app</code><button class="copy">Copy command</button></details>
+</section>
+
+
+<section class="support-wrap" id="support">
+  <div class="wrap">
+    <div class="support-card">
+      <h2>Something not working?</h2>
+      <p>Tell us what happened with Lemonn. Report a bug, ask a question, or suggest an improvement. We read every submission.</p>
+      <form class="support-form" id="support-form">
+        <label>What is this about?
+          <select name="category">
+            <option>Bug report</option>
+            <option>Installation problem</option>
+            <option>Feature request</option>
+            <option>General question</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Describe your problem
+          <textarea name="message" minlength="10" maxlength="3000" placeholder="What were you trying to do, and what happened?" required></textarea>
+        </label>
+        <label>Email (optional, if you want us to reply)
+          <input type="email" name="email" maxlength="254" placeholder="you@example.com" autocomplete="email">
+        </label>
+        <label class="support-hp" aria-hidden="true">Leave this field empty
+          <input name="website" tabindex="-1" autocomplete="off">
+        </label>
+        <button type="submit" id="support-submit">Send query</button>
+        <p class="support-status" id="support-status" role="status" aria-live="polite"></p>
+      </form>
+      <small>Only submit information relevant to your Lemonn issue. Your email is optional.</small>
+    </div>
+  </div>
 </section>
 
 <section class="dark" id="download"><div class="wrap">
@@ -273,6 +321,26 @@ if(macDownloadLink){
   });
 }
 loadLemonnDownloadCount();
+
+const supportForm=document.getElementById("support-form");
+if(supportForm){
+  supportForm.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const submit=document.getElementById("support-submit");
+    const status=document.getElementById("support-status");
+    const values=new FormData(supportForm);
+    submit.disabled=true;status.textContent="Sending…";
+    try{
+      const response=await fetch(LEMONN_COUNTER_API+"/api/support",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({category:values.get("category"),message:values.get("message"),email:values.get("email"),website:values.get("website")})
+      });
+      if(!response.ok)throw new Error("Submission failed");
+      supportForm.reset();status.textContent="Thanks — your query has been sent.";
+    }catch(error){status.textContent="Could not send your query. Please try again in a moment.";}
+    finally{submit.disabled=false;}
+  });
+}
 </script>
 </body>
 </html>
