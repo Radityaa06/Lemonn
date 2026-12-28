@@ -52,8 +52,10 @@ import org.lemonn.android.ui.theme.LemonYellow
 fun SettingsScreen(
     settings: LemonnSettings,
     updateStatus: String,
+    allFilesAllowed: Boolean = true,
     onUpdateClick: () -> Unit,
     onPickOutputFolder: () -> Unit,
+    onManageFileAccess: () -> Unit = {},
     onToggleReplaceOriginal: () -> Unit,
     onToggleKeepHistory: () -> Unit,
     onToggleSoundEffects: () -> Unit,
@@ -68,9 +70,9 @@ fun SettingsScreen(
 ) {
     var step by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
-        for (i in 1..12) {
+        for (i in 1..13) {
             step = i
-            delay(28)
+            delay(26)
         }
     }
 
@@ -98,65 +100,71 @@ fun SettingsScreen(
             AnimatedSettingCard(visible = step >= 1, label = "Save to", value = settings.outputFolderLabel, onClick = onPickOutputFolder)
             AnimatedSettingCard(
                 visible = step >= 2,
+                label = "Files & documents",
+                value = if (allFilesAllowed) "Allowed" else "Allow access",
+                onClick = onManageFileAccess,
+            )
+            AnimatedSettingCard(
+                visible = step >= 3,
                 label = "Replace original",
                 value = if (settings.replaceOriginal) "On" else "Off",
                 onClick = onToggleReplaceOriginal,
             )
             AnimatedSettingCard(
-                visible = step >= 3,
+                visible = step >= 4,
                 label = "Keep history",
                 value = if (settings.keepHistory) "On" else "Off",
                 onClick = onToggleKeepHistory,
             )
             AnimatedSettingCard(
-                visible = step >= 4,
+                visible = step >= 5,
                 label = "Sound effects",
                 value = if (settings.soundEffectsEnabled) "On" else "Off",
                 onClick = onToggleSoundEffects,
             )
             AnimatedSettingCard(
-                visible = step >= 5,
+                visible = step >= 6,
                 label = "Notifications",
                 value = "Clear all",
                 onClick = onClearNotifications,
             )
             AnimatedSettingCard(
-                visible = step >= 6,
+                visible = step >= 7,
                 label = "Notification settings",
                 value = "Manage",
                 onClick = onOpenNotificationSettings,
             )
             AnimatedSettingCard(
-                visible = step >= 7,
+                visible = step >= 8,
                 label = "Format & tool guide",
                 value = "View notes",
                 onClick = onOpenGuide,
             )
             AnimatedSettingCard(
-                visible = step >= 8,
+                visible = step >= 9,
                 label = "Updates",
                 value = updateStatus,
                 onClick = onUpdateClick,
             )
             AnimatedSettingCard(
-                visible = step >= 9,
+                visible = step >= 10,
                 label = "Privacy",
                 value = "Files stay on this phone",
             )
             AnimatedSettingCard(
-                visible = step >= 10,
+                visible = step >= 11,
                 label = "Diagnostics",
                 value = "Copy info",
                 onClick = onCopyDiagnostics,
             )
             AnimatedSettingCard(
-                visible = step >= 11,
+                visible = step >= 12,
                 label = "App tour",
                 value = "Replay",
                 onClick = onStartTour,
             )
             AnimatedSettingCard(
-                visible = step >= 12,
+                visible = step >= 13,
                 label = "About & intro",
                 value = "Jyothi Raditya C",
                 onClick = onShowIntro,

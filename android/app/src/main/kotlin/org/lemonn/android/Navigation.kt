@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -177,10 +178,16 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    var allFilesAllowed by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager(),
+        )
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshNotices()
+                allFilesAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -247,16 +254,40 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     }
 
     var showPermissionDialog by remember { mutableStateOf(false) }
+    var showAllFilesDialog by remember { mutableStateOf(false) }
     var hasPromptedPermissions by remember { mutableStateOf(false) }
+    var hasPromptedAllFiles by remember { mutableStateOf(false) }
     var pendingPickerMime by remember { mutableStateOf<Array<String>?>(null) }
+
+    fun needsAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
+
+    fun openAllFilesAccessSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            )
+            runCatching { context.startActivity(intent) }
+                .onFailure {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
         sendWelcomeIfAllowed()
-        val mime = pendingPickerMime ?: arrayOf("*/*")
-        pendingPickerMime = null
-        filePicker.launch(mime)
+        if (needsAllFilesAccess() && !hasPromptedAllFiles) {
+            showAllFilesDialog = true
+        } else {
+            val mime = pendingPickerMime ?: arrayOf("*/*")
+            pendingPickerMime = null
+            filePicker.launch(mime)
+        }
     }
 
     fun launchFilePickerWithPermissions(mimeFilter: Array<String>) {
@@ -264,6 +295,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         if (missing.isNotEmpty() && !hasPromptedPermissions) {
             pendingPickerMime = mimeFilter
             showPermissionDialog = true
+        } else if (needsAllFilesAccess() && !hasPromptedAllFiles) {
+            pendingPickerMime = mimeFilter
+            showAllFilesDialog = true
         } else {
             filePicker.launch(mimeFilter)
         }
@@ -351,6 +385,73 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         )
     }
 
+    if (showAllFilesDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showAllFilesDialog = false
+                hasPromptedAllFiles = true
+                val mime = pendingPickerMime ?: arrayOf("*/*")
+                pendingPickerMime = null
+                filePicker.launch(mime)
+            },
+            containerColor = LemonCream,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Allow files & documents?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = LemonInk,
+                )
+            },
+            text = {
+                Text(
+                    text = "To read PDFs, ZIPs, and documents across storage, enable 'All files access' for Lemonn — or tap Skip to pick files with Android's file manager.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LemonInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showAllFilesDialog = false
+                        hasPromptedAllFiles = true
+                        pendingPickerMime = null
+                        openAllFilesAccessSettings()
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = LemonYellow,
+                        contentColor = LemonInk,
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Open settings",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAllFilesDialog = false
+                        hasPromptedAllFiles = true
+                        val mime = pendingPickerMime ?: arrayOf("*/*")
+                        pendingPickerMime = null
+                        filePicker.launch(mime)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Skip",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = LemonInk,
+                    )
+                }
+            },
+        )
+    }
+
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -371,7 +472,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
             },
             text = {
                 Text(
-                    text = "Lemonn reads files directly on your phone and notifies you when conversions or updates are ready. Your files never leave your device.",
+                    text = "Lemonn accesses your photos, videos, audio, and files/documents locally on your phone, and notifies you when conversions or updates are ready.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = LemonInk,
                 )
@@ -587,6 +688,14 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         }
                     },
                     onPickOutputFolder = { folderPicker.launch(null) },
+                    allFilesAllowed = allFilesAllowed,
+                    onManageFileAccess = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            openAllFilesAccessSettings()
+                        } else {
+                            Toast.makeText(context, "Managed via Android storage permission.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onToggleReplaceOriginal = vm::toggleReplaceOriginal,
                     onToggleKeepHistory = vm::toggleKeepHistory,
                     onToggleSoundEffects = vm::toggleSoundEffects,
@@ -610,6 +719,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                             appendLine("Output folder: ${settings.outputFolderLabel}")
                             appendLine("Notifications allowed: ${ConversionNotifier.canPost(context)}")
+                            appendLine("All files access: $allFilesAllowed")
                             appendLine("History entries: ${history.size}")
                         }.trim()
                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
