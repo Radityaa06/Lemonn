@@ -9,6 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.lemonn.android.ui.theme.LemonnTheme
 import org.lemonn.android.update.UpdateManager
 import java.io.File
@@ -20,6 +24,11 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
+        // Initialize AdMob off the main thread using applicationContext so cold launch stays fast.
+        val appCtx = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { MobileAds.initialize(appCtx) {} }
+        }
         handleUpdateInstallIntent(intent)
         setContent {
             LemonnTheme {

@@ -24,8 +24,9 @@ android {
     applicationId = "org.lemonn.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
+    versionCode = 5
+    versionName = "1.0"
+    resValue("string", "admob_app_id", "ca-app-pub-9000030037020415~3420321782")
   }
 
   signingConfigs {
@@ -44,7 +45,12 @@ android {
   }
 
   buildTypes {
+    debug {
+      // Always use Google's official test banner ID in debug builds to protect your AdMob account.
+      resValue("string", "admob_banner_unit_id", "ca-app-pub-3940256099942544/6300978111")
+    }
     release {
+      resValue("string", "admob_banner_unit_id", "ca-app-pub-9000030037020415/2838225675")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -57,6 +63,7 @@ android {
   }
   buildFeatures {
     compose = true
+    resValues = true
     aidl = false
     buildConfig = false
     shaders = false
@@ -122,4 +129,7 @@ dependencies {
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.transformer)
+
+  // Google AdMob ads (conversions remain 100% on-device)
+  implementation(libs.play.services.ads)
 }

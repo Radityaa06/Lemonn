@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,8 @@ import org.lemonn.android.model.HistoryEntry
 import org.lemonn.android.model.formatFileSize
 import org.lemonn.android.ui.components.BottomPillNav
 import org.lemonn.android.ui.components.LemonnInfoCard
+import org.lemonn.android.ui.components.TourTarget
+import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
@@ -69,6 +72,7 @@ fun HistoryScreen(
     onEntryClick: (HistoryEntry) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -205,6 +209,7 @@ fun HistoryScreen(
                     LemonnInfoCard(
                         label = "No conversions yet",
                         value = "Stored locally",
+                        modifier = Modifier.tourAnchor(TourTarget.HISTORY_AREA, onTourAnchor),
                     )
                     Spacer(modifier = Modifier.weight(1f))
                 }
@@ -212,10 +217,12 @@ fun HistoryScreen(
                     LemonnInfoCard(
                         label = "No matches",
                         value = "Try another word",
+                        modifier = Modifier.tourAnchor(TourTarget.HISTORY_AREA, onTourAnchor),
                     )
                     Spacer(modifier = Modifier.weight(1f))
                 }
                 else -> LazyColumn(
+                    modifier = Modifier.tourAnchor(TourTarget.HISTORY_AREA, onTourAnchor),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(filtered, key = { it.id }) { entry ->

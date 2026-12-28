@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,8 @@ import kotlinx.coroutines.delay
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.ui.components.BottomPillNav
+import org.lemonn.android.ui.components.TourTarget
+import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonYellow
@@ -53,19 +56,21 @@ fun SettingsScreen(
     onPickOutputFolder: () -> Unit,
     onToggleReplaceOriginal: () -> Unit,
     onToggleKeepHistory: () -> Unit,
+    onToggleSoundEffects: () -> Unit,
     onClearNotifications: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenGuide: () -> Unit,
     onCopyDiagnostics: () -> Unit,
     onStartTour: () -> Unit,
     onShowIntro: () -> Unit,
+    onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
 ) {
     var step by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
-        for (i in 1..11) {
+        for (i in 1..12) {
             step = i
-            delay(30)
+            delay(28)
         }
     }
 
@@ -86,7 +91,8 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .tourAnchor(TourTarget.SETTINGS_AREA, onTourAnchor),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AnimatedSettingCard(visible = step >= 1, label = "Save to", value = settings.outputFolderLabel, onClick = onPickOutputFolder)
@@ -104,47 +110,53 @@ fun SettingsScreen(
             )
             AnimatedSettingCard(
                 visible = step >= 4,
+                label = "Sound effects",
+                value = if (settings.soundEffectsEnabled) "On" else "Off",
+                onClick = onToggleSoundEffects,
+            )
+            AnimatedSettingCard(
+                visible = step >= 5,
                 label = "Notifications",
                 value = "Clear all",
                 onClick = onClearNotifications,
             )
             AnimatedSettingCard(
-                visible = step >= 5,
+                visible = step >= 6,
                 label = "Notification settings",
                 value = "Manage",
                 onClick = onOpenNotificationSettings,
             )
             AnimatedSettingCard(
-                visible = step >= 6,
+                visible = step >= 7,
                 label = "Format & tool guide",
                 value = "View notes",
                 onClick = onOpenGuide,
             )
             AnimatedSettingCard(
-                visible = step >= 7,
+                visible = step >= 8,
                 label = "Updates",
                 value = updateStatus,
                 onClick = onUpdateClick,
             )
             AnimatedSettingCard(
-                visible = step >= 8,
+                visible = step >= 9,
                 label = "Privacy",
                 value = "Files stay on this phone",
             )
             AnimatedSettingCard(
-                visible = step >= 9,
+                visible = step >= 10,
                 label = "Diagnostics",
                 value = "Copy info",
                 onClick = onCopyDiagnostics,
             )
             AnimatedSettingCard(
-                visible = step >= 10,
+                visible = step >= 11,
                 label = "App tour",
                 value = "Replay",
                 onClick = onStartTour,
             )
             AnimatedSettingCard(
-                visible = step >= 11,
+                visible = step >= 12,
                 label = "About & intro",
                 value = "Jyothi Raditya C",
                 onClick = onShowIntro,

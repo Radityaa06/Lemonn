@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnHaptics
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.data.LemonnStore
 import org.lemonn.android.engine.ConversionRunner
 import org.lemonn.android.model.CircleMode
@@ -63,6 +67,10 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingAction: SliceAction? = null
     private var lastHistoryEntryId: String? = null
     private var activeJob: kotlinx.coroutines.Job? = null
+
+    init {
+        LemonnSound.init(app, _settings.value.soundEffectsEnabled)
+    }
 
     fun selectMode(mode: CircleMode) {
         _selectedMode.value = mode
@@ -119,6 +127,11 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
                     store.saveHistory(_history.value)
                 }
                 val r = outcome.result
+                if (r.checkPassed) {
+                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                } else {
+                    LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                }
                 ConversionNotifier.notifyComplete(getApplication(), r)
                 _navEvent.value = if (r.checkPassed && r.outputUri != null && r.textPayload == null) {
                     PostActionNav.RENAME
@@ -137,6 +150,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         activeJob = null
         _isWorking.value = false
         _navEvent.value = null
+        LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
     }
 
     fun renameCurrentResult(newStem: String, onRenamed: () -> Unit) {
@@ -149,10 +163,12 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
             newStemRaw = newStem,
         )
         if (renamed == null) {
+            LemonnSound.play(SoundCue.UNAVAILABLE, HapticCue.ERROR_BUZZ)
             _renameError.value = "Could not rename this file. Try a simpler name."
             return
         }
         val (newUri, newName) = renamed
+        LemonnSound.play(SoundCue.RENAME_SAVE, HapticCue.LOCK_IN)
         _renameError.value = null
         _result.value = current.copy(outputUri = newUri, outputName = newName)
         val entryId = lastHistoryEntryId
@@ -250,26 +266,42 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleReplaceOriginal() {
-        val updated = _settings.value.copy(replaceOriginal = !_settings.value.replaceOriginal)
+        val next = !_settings.value.replaceOriginal
+        val updated = _settings.value.copy(replaceOriginal = next)
         _settings.value = updated
         store.saveSettings(updated)
+        LemonnSound.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF, HapticCue.LIGHT_TICK)
     }
 
     fun toggleKeepHistory() {
-        val updated = _settings.value.copy(keepHistory = !_settings.value.keepHistory)
+        val next = !_settings.value.keepHistory
+        val updated = _settings.value.copy(keepHistory = next)
         _settings.value = updated
         store.saveSettings(updated)
+        LemonnSound.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF, HapticCue.LIGHT_TICK)
+    }
+
+    fun toggleSoundEffects() {
+        val next = !_settings.value.soundEffectsEnabled
+        val updated = _settings.value.copy(soundEffectsEnabled = next)
+        _settings.value = updated
+        store.saveSettings(updated)
+        LemonnSound.enabled = next
+        LemonnHaptics.enabled = next
+        if (next) LemonnSound.play(SoundCue.TOGGLE_ON, HapticCue.SLICE_POP)
     }
 
     fun deleteHistoryEntry(id: String) {
         val updated = _history.value.filterNot { it.id == id }
         _history.value = updated
         store.saveHistory(updated)
+        LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
     }
 
     fun clearHistory() {
         _history.value = emptyList()
         store.clearHistory()
+        LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
     }
 
     fun showResult(info: ResultInfo, historyEntryId: String? = null) {

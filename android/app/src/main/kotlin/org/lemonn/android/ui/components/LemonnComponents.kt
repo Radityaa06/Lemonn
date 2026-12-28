@@ -48,10 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -62,6 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import org.lemonn.android.R
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.SliceSpec
@@ -89,7 +90,6 @@ fun LemonnCircleCanvas(
 ) {
     require(slices.size == 6) { "LemonnCircleCanvas expects exactly 6 slices" }
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val labelTypeface = remember(context) {
         val base = ResourcesCompat.getFont(context, R.font.bricolage_grotesque) ?: Typeface.DEFAULT
         Typeface.create(base, Typeface.BOLD)
@@ -147,7 +147,10 @@ fun LemonnCircleCanvas(
                     val idx = (adjusted / 60.0).toInt().coerceIn(0, 5)
                     val tapped = slices[idx]
                     if (tapped.enabled) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        LemonnSound.play(SoundCue.SLICE_TAP, HapticCue.SLICE_POP)
+                    } else {
+                        // Clear audio + haptic alert when a slice isn't available for the selected file
+                        LemonnSound.play(SoundCue.UNAVAILABLE, HapticCue.ERROR_BUZZ)
                     }
                     onSliceTap(tapped)
                 }
@@ -220,7 +223,6 @@ fun ModeTabRow(
     onSelectMode: (CircleMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -245,7 +247,9 @@ fun ModeTabRow(
                     .background(bgColor)
                     .border(2.dp, LemonInk, RoundedCornerShape(24.dp))
                     .clickable(role = Role.Tab) {
-                        if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!isSelected) {
+                            LemonnSound.play(SoundCue.TAB_SWITCH, HapticCue.TAB_SNAP)
+                        }
                         onSelectMode(mode)
                     }
                     .padding(horizontal = 8.dp),
@@ -269,7 +273,6 @@ fun BottomPillNav(
     onSelectTab: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -292,7 +295,9 @@ fun BottomPillNav(
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .clickable(role = Role.Tab) {
-                        if (!isActive) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!isActive) {
+                            LemonnSound.play(SoundCue.TAB_SWITCH, HapticCue.TAB_SNAP)
+                        }
                         onSelectTab(tab)
                     }
                     .padding(horizontal = 12.dp),
@@ -328,7 +333,10 @@ fun LemonnPillButton(
     )
 
     OutlinedButton(
-        onClick = onClick,
+        onClick = {
+            LemonnSound.play(SoundCue.BUTTON_TAP, HapticCue.LIGHT_TICK)
+            onClick()
+        },
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier

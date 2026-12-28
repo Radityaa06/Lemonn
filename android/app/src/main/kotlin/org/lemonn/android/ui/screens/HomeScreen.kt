@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.lemonn.android.ads.LemonnBannerAd
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.PickedFileInfo
@@ -61,6 +63,8 @@ import org.lemonn.android.ui.components.BottomPillNav
 import org.lemonn.android.ui.components.LemonnCircleCanvas
 import org.lemonn.android.ui.components.LemonnPillButton
 import org.lemonn.android.ui.components.ModeTabRow
+import org.lemonn.android.ui.components.TourTarget
+import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
@@ -80,6 +84,7 @@ fun HomeScreen(
     onChooseFile: () -> Unit,
     onCancelWork: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
+    onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
 ) {
     var appeared by remember { mutableStateOf(false) }
@@ -142,6 +147,7 @@ fun HomeScreen(
 
                 NotificationBellButton(
                     hasBadge = hasActiveNotifications,
+                    modifier = Modifier.tourAnchor(TourTarget.BELL, onTourAnchor),
                     onClick = onNotificationsClick,
                 )
             }
@@ -150,6 +156,7 @@ fun HomeScreen(
         ModeTabRow(
             selectedMode = selectedMode,
             onSelectMode = onSelectMode,
+            modifier = Modifier.tourAnchor(TourTarget.MODE_TABS, onTourAnchor),
         )
 
         AnimatedContent(
@@ -168,7 +175,9 @@ fun HomeScreen(
                 selectedSliceId = selectedSliceId,
                 onSliceTap = onSliceTap,
                 isWorking = isWorking,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tourAnchor(TourTarget.CIRCLE, onTourAnchor),
             )
         }
 
@@ -183,9 +192,12 @@ fun HomeScreen(
             containerColor = if (isWorking) LemonCream else LemonInk,
             contentColor = if (isWorking) LemonInk else LemonCream,
             borderColor = LemonInk,
+            modifier = Modifier.tourAnchor(TourTarget.CHOOSE_FILE, onTourAnchor),
         )
 
         Spacer(modifier = Modifier.weight(1f))
+
+        LemonnBannerAd(modifier = Modifier.fillMaxWidth())
 
         BottomPillNav(
             activeTab = BottomTab.CIRCLE,
@@ -250,10 +262,11 @@ private fun LemonHeaderLogo(modifier: Modifier = Modifier) {
 @Composable
 private fun NotificationBellButton(
     hasBadge: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .padding(top = 6.dp)
             .size(48.dp)
             .clip(CircleShape)

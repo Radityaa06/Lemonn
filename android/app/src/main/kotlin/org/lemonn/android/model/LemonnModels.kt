@@ -126,6 +126,7 @@ data class LemonnSettings(
     val outputFolderLabel: String = "Downloads/Lemonn",
     val replaceOriginal: Boolean = false,
     val keepHistory: Boolean = true,
+    val soundEffectsEnabled: Boolean = true,
 )
 
 fun formatFileSize(bytes: Long): String {

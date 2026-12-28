@@ -21,6 +21,7 @@ class LemonnStore(context: Context) {
         outputFolderLabel = prefs.getString(KEY_OUTPUT_FOLDER_LABEL, DEFAULT_FOLDER_LABEL) ?: DEFAULT_FOLDER_LABEL,
         replaceOriginal = prefs.getBoolean(KEY_REPLACE_ORIGINAL, false),
         keepHistory = prefs.getBoolean(KEY_KEEP_HISTORY, true),
+        soundEffectsEnabled = prefs.getBoolean(KEY_SOUND_EFFECTS, true),
     )
 
     fun saveSettings(settings: LemonnSettings) {
@@ -34,6 +35,7 @@ class LemonnStore(context: Context) {
             .putString(KEY_OUTPUT_FOLDER_LABEL, settings.outputFolderLabel)
             .putBoolean(KEY_REPLACE_ORIGINAL, settings.replaceOriginal)
             .putBoolean(KEY_KEEP_HISTORY, settings.keepHistory)
+            .putBoolean(KEY_SOUND_EFFECTS, settings.soundEffectsEnabled)
             .apply()
     }
 
@@ -97,6 +99,7 @@ class LemonnStore(context: Context) {
         private const val KEY_OUTPUT_FOLDER_LABEL = "output_folder_label"
         private const val KEY_REPLACE_ORIGINAL = "replace_original"
         private const val KEY_KEEP_HISTORY = "keep_history"
+        private const val KEY_SOUND_EFFECTS = "sound_effects"
         private const val KEY_HISTORY_JSON = "history_json"
         private const val DEFAULT_FOLDER_LABEL = "Downloads/Lemonn"
         private const val MAX_HISTORY_ITEMS = 100

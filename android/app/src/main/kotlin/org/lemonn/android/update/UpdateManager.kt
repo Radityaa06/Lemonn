@@ -26,6 +26,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.lemonn.android.MainActivity
 import org.lemonn.android.R
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.notify.ConversionNotifier
 import java.io.File
 import java.io.FileOutputStream
@@ -461,6 +464,7 @@ object UpdateManager {
             .build()
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            LemonnSound.play(SoundCue.NOTIFY, HapticCue.LIGHT_TICK)
         }
     }
 

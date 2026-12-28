@@ -24,6 +24,15 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
+# Google Mobile Ads (AdMob) + transitive WorkManager / Room database
+-keep class com.google.android.gms.ads.** { *; }
+-keep public class com.google.android.gms.ads.initialization.InitializationStatus { *; }
+-dontwarn com.google.android.gms.ads.**
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.** { *; }
+-dontwarn androidx.work.**
+
 # Keep readable line numbers for crash debugging without leaking local names
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

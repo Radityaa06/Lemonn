@@ -22,6 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.data.LemonnStore
 import org.lemonn.android.engine.ConversionRunner
 import org.lemonn.android.model.CircleMode
@@ -67,7 +70,9 @@ class ShareSheetActivity : ComponentActivity() {
             LemonnTheme {
                 val sharedFiles by incomingFiles
                 val sessionKey by shareSessionKey
-                val settings = remember(sessionKey) { store.loadSettings() }
+                val settings = remember(sessionKey) {
+            store.loadSettings().also { LemonnSound.init(this@ShareSheetActivity, it.soundEffectsEnabled) }
+        }
                 val scope = rememberCoroutineScope()
                 var step by remember(sessionKey) { mutableStateOf(ShareFlowStep.SHEET) }
                 var selectedMode by remember(sessionKey) { mutableStateOf(CircleMode.CONVERT) }
@@ -98,9 +103,11 @@ class ShareSheetActivity : ComponentActivity() {
                                             newStemRaw = newStem,
                                         )
                                         if (renamed == null) {
+                                            LemonnSound.play(SoundCue.UNAVAILABLE, HapticCue.ERROR_BUZZ)
                                             renameError = "Could not rename this file. Try a simpler name."
                                         } else {
                                             val (newUri, newName) = renamed
+                                            LemonnSound.play(SoundCue.RENAME_SAVE, HapticCue.LOCK_IN)
                                             renameError = null
                                             completedResult = r.copy(outputUri = newUri, outputName = newName)
                                             val id = lastHistoryId
@@ -221,6 +228,11 @@ class ShareSheetActivity : ComponentActivity() {
                                         }
                                         isWorking = false
                                         completedResult = outcome.result
+                                        if (outcome.result.checkPassed) {
+                                            LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                                        } else {
+                                            LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                                        }
                                         ConversionNotifier.notifyComplete(this@ShareSheetActivity, outcome.result)
                                         renameError = null
                                         step = if (outcome.result.checkPassed && outcome.result.outputUri != null && outcome.result.textPayload == null) {

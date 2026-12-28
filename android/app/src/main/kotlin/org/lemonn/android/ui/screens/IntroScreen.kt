@@ -2,6 +2,7 @@
 // Unauthorized copying, modification, or distribution is strictly prohibited.
 package org.lemonn.android.ui.screens
 
+import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -23,19 +24,20 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,17 +60,22 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.ui.components.LemonnPillButton
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
-import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
 import kotlin.math.PI
 import kotlin.math.cos
@@ -118,15 +125,13 @@ private val GreenGloss = Color(0xFF58EB92)
 private val GreenDeep = Color(0xFF1DA257)
 
 /**
- * First-launch CGI-style opening sequence:
- * 1. Dynamic sunlit glow + speed lines as a 3D-shaded citrus lemon drops in.
- * 2. Elastic squash-and-stretch landing with expanding shockwave ring.
- * 3. Glowing diagonal katana slice with camera micro-shake.
- * 4. Halves split open revealing juicy radial segments + ballistic juice splash burst.
- * 5. Radiance pulse morphs cleanly into the beveled, living 6-slice Lemonn Circle.
- * 6. When [showGetStarted] is true (first install, after an update, or About & intro),
- *    reveals Introduction, creator credit, copyright notice, and "Get started".
- *    When [showGetStarted] is false (normal reopen), transitions straight to Home via [onSplashFinished].
+ * Full-page two-tone CGI opening & Welcome screen:
+ * 1. Sunlit yellow stage plays the 3D lemon drop -> squash bounce -> blade glint ->
+ *    katana slice -> split cross-section & 22-droplet splash -> radiance bloom -> beveled Circle,
+ *    scored with 8 synchronized movie sound cues & custom haptics.
+ * 2. When [showGetStarted] is true, reveals a dramatic full-page yellow-over-obsidian split poster
+ *    with a crisp index list (Convert / Tools / Actions) and bright yellow "Get started →" CTA.
+ * 3. When [showGetStarted] is false (normal cold reopen), goes straight to Home after the animation.
  */
 @Composable
 fun IntroScreen(
@@ -137,30 +142,43 @@ fun IntroScreen(
     var replayKey by remember { mutableIntStateOf(0) }
     var splashDispatched by remember { mutableStateOf(false) }
 
-    val dropProgress = remember { Animatable(0f) }      // 0..1 fall from top
-    val squashProgress = remember { Animatable(0f) }    // -0.25..1 stretch/squash
-    val impactWave = remember { Animatable(0f) }        // 0..1 landing shockwave
-    val slashProgress = remember { Animatable(0f) }     // 0..1 glowing blade zip
-    val shakeProgress = remember { Animatable(0f) }     // 0..1 micro screen recoil
-    val splitProgress = remember { Animatable(0f) }     // 0..1 halves open
-    val splashProgress = remember { Animatable(0f) }    // 0..1 juice burst arc
-    val flashProgress = remember { Animatable(0f) }     // 0..1 center light burst
-    val morphProgress = remember { Animatable(0f) }     // 0..1 6-slice Circle reveal
+    val dropProgress = remember { Animatable(0f) }
+    val squashProgress = remember { Animatable(0f) }
+    val impactWave = remember { Animatable(0f) }
+    val slashProgress = remember { Animatable(0f) }
+    val shakeProgress = remember { Animatable(0f) }
+    val splitProgress = remember { Animatable(0f) }
+    val splashProgress = remember { Animatable(0f) }
+    val flashProgress = remember { Animatable(0f) }
+    val morphProgress = remember { Animatable(0f) }
     var showContent by remember { mutableStateOf(false) }
 
-    // Ambient living shimmer after animation settles
+    // Switch navigation bar icons to light once the dark bottom sheet is visible.
+    val view = LocalView.current
+    DisposableEffect(view, showGetStarted && showContent) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevNavLight = controller?.isAppearanceLightNavigationBars ?: true
+        if (showGetStarted && showContent) {
+            controller?.isAppearanceLightNavigationBars = false
+        }
+        onDispose {
+            controller?.isAppearanceLightNavigationBars = prevNavLight
+        }
+    }
+
     val infinite = rememberInfiniteTransition(label = "introAmbient")
     val ambientPhase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3800, easing = LinearEasing),
+            animation = tween(4200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "ambientPhase",
     )
     val glowPulse by infinite.animateFloat(
-        initialValue = 0.85f,
+        initialValue = 0.88f,
         targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
             animation = tween(2200, easing = FastOutSlowInEasing),
@@ -200,7 +218,7 @@ fun IntroScreen(
 
     val pores = remember {
         List(34) { i ->
-            val a = i * 2.39996f // golden angle spiral for natural rind texture
+            val a = i * 2.39996f
             val rad = kotlin.math.sqrt((i + 1) / 36f) * 0.82f
             PoreDot(
                 nx = cos(a) * rad,
@@ -223,13 +241,15 @@ fun IntroScreen(
         morphProgress.snapTo(0f)
         if (replayKey == 0) showContent = false
 
-        // 1. High-energy drop from top with slight vertical stretch
+        // 1. High-energy drop from top with Doppler whoosh & rising sub tension
+        LemonnSound.play(SoundCue.INTRO_DROP)
         coroutineScope {
             launch { dropProgress.animateTo(1f, tween(580, easing = FastOutLinearInEasing)) }
             launch { squashProgress.animateTo(-0.22f, tween(480, easing = FastOutSlowInEasing)) }
         }
 
-        // 2. Elastic impact squash + expanding golden shockwave ring
+        // 2. Cinema sub-drop impact + elastic squash rebound + heavy haptic thud
+        LemonnSound.play(SoundCue.INTRO_BOUNCE, HapticCue.HEAVY_THUD)
         coroutineScope {
             launch {
                 squashProgress.animateTo(1f, tween(110, easing = LinearEasing))
@@ -239,9 +259,14 @@ fun IntroScreen(
                 )
             }
             launch { impactWave.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+            launch {
+                delay(180)
+                LemonnSound.play(SoundCue.INTRO_GLINT)
+            }
         }
 
-        // 3. Katana energy slash + micro camera recoil
+        // 3. Blockbuster katana slash + camera micro-recoil + double blade haptic snap
+        LemonnSound.play(SoundCue.INTRO_SLICE, HapticCue.BLADE_SLASH)
         coroutineScope {
             launch { slashProgress.animateTo(1f, tween(210, easing = FastOutSlowInEasing)) }
             launch {
@@ -250,7 +275,8 @@ fun IntroScreen(
             }
         }
 
-        // 4. Split apart, juicy cross-section reveal + splash burst
+        // 4. Split apart, juicy 22-droplet splash burst, radiance bloom & grand chord lock-in
+        LemonnSound.play(SoundCue.INTRO_SPLASH, HapticCue.SPLASH_BURST)
         coroutineScope {
             launch {
                 splitProgress.animateTo(
@@ -260,11 +286,14 @@ fun IntroScreen(
             }
             launch { splashProgress.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
             launch {
+                delay(120)
+                LemonnSound.play(SoundCue.INTRO_FLASH)
                 flashProgress.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
                 flashProgress.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
             }
             launch {
                 delay(460)
+                LemonnSound.play(SoundCue.INTRO_MORPH, HapticCue.LOCK_IN)
                 morphProgress.animateTo(
                     1f,
                     spring(dampingRatio = 0.68f, stiffness = 170f),
@@ -273,6 +302,7 @@ fun IntroScreen(
         }
 
         if (showGetStarted) {
+            LemonnSound.play(SoundCue.INTRO_REVEAL, HapticCue.LIGHT_TICK)
             showContent = true
         } else if (!splashDispatched) {
             delay(560)
@@ -286,12 +316,12 @@ fun IntroScreen(
             .fillMaxSize()
             .background(LemonYellow),
     ) {
-        // Responsive sunlit radial glow + floating bokeh motes across the entire backdrop
+        // Sunlit radial glow + drifting golden bokeh motes across the yellow stage
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(SunCore, LemonYellow, SunEdge),
-                    center = Offset(size.width * 0.5f, size.height * 0.34f),
+                    center = Offset(size.width * 0.5f, if (showGetStarted && showContent) size.height * 0.24f else size.height * 0.45f),
                     radius = maxOf(size.width, size.height) * 0.68f,
                 ),
             )
@@ -308,476 +338,590 @@ fun IntroScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .let { if (showGetStarted) it.verticalScroll(rememberScrollState()) else it }
-                .padding(horizontal = 24.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (showGetStarted) Arrangement.spacedBy(12.dp) else Arrangement.Center,
-        ) {
-            if (showGetStarted) {
-                Spacer(modifier = Modifier.height(if (showContent) 2.dp else 96.dp))
-            }
-
-            val heroSize = if (showGetStarted && showContent) 168.dp else 280.dp
-            Box(
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top yellow stage: eyebrow bar + big interactive CGI Lemonn Circle
+            Column(
                 modifier = Modifier
-                    .size(heroSize)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        if (showGetStarted) replayKey += 1
-                    },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .weight(if (showGetStarted && showContent) 0.46f else 1f)
+                    .statusBarsPadding()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (showGetStarted && showContent) Arrangement.SpaceBetween else Arrangement.Center,
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val baseR = minOf(size.width, size.height) * 0.31f
-
-                    // Damped micro-camera shake on slash impact
-                    val shake = shakeProgress.value
-                    val shakeAmp = if (shake in 0.01f..0.99f) (1f - shake) * baseR * 0.09f else 0f
-                    val shakeX = sin(shake * 38f) * shakeAmp
-                    val shakeY = cos(shake * 44f) * shakeAmp * 0.65f
-
-                    val drop = dropProgress.value
-                    val dropY = (-size.height * 0.92f) * (1f - drop)
-                    val squash = squashProgress.value
-                    val scaleX = 1f + squash * 0.22f
-                    val scaleY = 1f - squash * 0.19f
-                    val split = splitProgress.value
-                    val morph = morphProgress.value.coerceIn(0f, 1.15f)
-                    val morphClamped = morph.coerceIn(0f, 1f)
-                    val splash = splashProgress.value
-                    val slash = slashProgress.value
-                    val flash = flashProgress.value
-                    val wave = impactWave.value
-
-                    translate(left = shakeX, top = shakeY) {
-                        // Ambient radial halo behind the hero object
-                        val haloR = baseR * (1.55f + flash * 0.65f) * glowPulse
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    LemonCream.copy(alpha = 0.55f + flash * 0.35f),
-                                    LemonGreen.copy(alpha = 0.14f * morphClamped),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(cx, cy),
-                                radius = haloR,
+                if (showGetStarted && showContent) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "LEMONN",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 2.2.sp,
                             ),
-                            radius = haloR,
-                            center = Offset(cx, cy),
+                            color = LemonInk,
                         )
-
-                        // Ground contact shadow that grows sharper as lemon lands
-                        if (morphClamped < 0.95f) {
-                            val shadowAlpha = (0.14f + drop * 0.22f) * (1f - morphClamped)
-                            val shadowW = baseR * (0.95f + drop * 0.85f + split * 0.35f) * scaleX
-                            val shadowH = baseR * (0.18f + drop * 0.14f)
-                            drawOval(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        LemonShadowRim.copy(alpha = shadowAlpha),
-                                        Color.Transparent,
-                                    ),
-                                    center = Offset(cx, cy + baseR * 0.96f),
-                                    radius = shadowW * 0.55f,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(LemonGreen),
+                            )
+                            Text(
+                                text = "ON-DEVICE",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.1.sp,
                                 ),
-                                topLeft = Offset(cx - shadowW / 2f, cy + baseR * 0.96f - shadowH / 2f),
-                                size = Size(shadowW, shadowH),
+                                color = LemonInk,
                             )
                         }
+                    }
+                }
 
-                        // Falling speed lines while dropping in
-                        if (drop in 0.05f..0.95f) {
-                            val lineAlpha = (1f - drop).coerceIn(0f, 1f) * 0.65f
-                            val offsets = floatArrayOf(-0.78f, -0.34f, 0.34f, 0.78f)
-                            offsets.forEachIndexed { idx, ox ->
-                                val lx = cx + ox * baseR
-                                val topY = cy + dropY - baseR * (1.85f + (idx % 2) * 0.55f)
-                                val botY = cy + dropY - baseR * 0.65f
-                                drawLine(
-                                    color = LemonCream.copy(alpha = lineAlpha),
-                                    start = Offset(lx, topY),
-                                    end = Offset(lx, botY),
-                                    strokeWidth = baseR * 0.045f,
-                                    cap = StrokeCap.Round,
+                val heroSize = if (showGetStarted && showContent) 220.dp else 288.dp
+                Box(
+                    modifier = Modifier
+                        .size(heroSize)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            if (showGetStarted) replayKey += 1
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val baseR = minOf(size.width, size.height) * 0.31f
+
+                        val shake = shakeProgress.value
+                        val shakeAmp = if (shake in 0.01f..0.99f) (1f - shake) * baseR * 0.09f else 0f
+                        val shakeX = sin(shake * 38f) * shakeAmp
+                        val shakeY = cos(shake * 44f) * shakeAmp * 0.65f
+
+                        val drop = dropProgress.value
+                        val dropY = (-size.height * 0.92f) * (1f - drop)
+                        val squash = squashProgress.value
+                        val scaleX = 1f + squash * 0.22f
+                        val scaleY = 1f - squash * 0.19f
+                        val split = splitProgress.value
+                        val morph = morphProgress.value.coerceIn(0f, 1.15f)
+                        val morphClamped = morph.coerceIn(0f, 1f)
+                        val splash = splashProgress.value
+                        val slash = slashProgress.value
+                        val flash = flashProgress.value
+                        val wave = impactWave.value
+
+                        translate(left = shakeX, top = shakeY) {
+                            // Subtle architectural dial ring once settled on the poster stage
+                            if (showGetStarted && showContent) {
+                                val dialR = minOf(size.width, size.height) * 0.485f
+                                drawCircle(
+                                    color = LemonInk.copy(alpha = 0.14f),
+                                    radius = dialR,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = 1.5.dp.toPx()),
                                 )
-                            }
-                        }
-
-                        // Expanding impact shockwave rings
-                        if (wave in 0.01f..0.99f) {
-                            val waveAlpha = (1f - wave) * 0.72f
-                            val wr = baseR * (0.8f + wave * 1.45f)
-                            drawOval(
-                                color = LemonCream.copy(alpha = waveAlpha),
-                                topLeft = Offset(cx - wr, cy + baseR * 0.9f - wr * 0.2f),
-                                size = Size(wr * 2f, wr * 0.4f),
-                                style = Stroke(width = baseR * 0.07f * (1f - wave * 0.6f)),
-                            )
-                        }
-
-                        // Secondary citrus mist ring during split/splash
-                        if (splash in 0.02f..0.98f) {
-                            val ringAlpha = (1f - splash) * 0.55f
-                            drawCircle(
-                                color = SplashCream.copy(alpha = ringAlpha),
-                                radius = baseR * (0.65f + splash * 1.55f),
-                                center = Offset(cx, cy),
-                                style = Stroke(width = baseR * 0.09f * (1f - splash * 0.7f)),
-                            )
-                            drawCircle(
-                                color = SplashLime.copy(alpha = ringAlpha * 0.65f),
-                                radius = baseR * (0.45f + splash * 1.2f),
-                                center = Offset(cx, cy),
-                                style = Stroke(width = baseR * 0.045f * (1f - splash * 0.65f)),
-                            )
-                        }
-
-                        // Ballistic glossy juice droplet burst
-                        if (splash > 0.01f && splash < 0.99f) {
-                            droplets.forEach { d ->
-                                val t = ((splash - d.delayFraction) / (1f - d.delayFraction)).coerceIn(0f, 1f)
-                                if (t > 0f && t < 1f) {
-                                    val dist = baseR * d.speed * 1.75f * t
-                                    val gravity = baseR * 0.95f * t * t
-                                    val dx = cx + cos(d.angleRad) * dist
-                                    val dy = cy + sin(d.angleRad) * dist + gravity
-                                    val dr = baseR * d.radiusFactor * (1f - t * 0.55f)
-                                    val da = (1f - t * t).coerceIn(0f, 1f)
-
-                                    // Motion streak trail
-                                    val prevDist = baseR * d.speed * 1.75f * (t - 0.09f).coerceAtLeast(0f)
-                                    val prevGrav = baseR * 0.95f * (t - 0.09f).coerceAtLeast(0f) * (t - 0.09f).coerceAtLeast(0f)
+                                for (k in 0 until 12) {
+                                    val ang = (k * 30f + ambientPhase * 15f) * (PI.toFloat() / 180f)
+                                    val tIn = dialR - (if (k % 3 == 0) 8.dp.toPx() else 4.dp.toPx())
                                     drawLine(
-                                        color = d.color.copy(alpha = da * 0.48f),
-                                        start = Offset(cx + cos(d.angleRad) * prevDist, cy + sin(d.angleRad) * prevDist + prevGrav),
-                                        end = Offset(dx, dy),
-                                        strokeWidth = dr * 0.95f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    // Glossy droplet sphere
-                                    drawCircle(
-                                        color = d.color.copy(alpha = da),
-                                        radius = dr,
-                                        center = Offset(dx, dy),
-                                    )
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = da * 0.78f),
-                                        radius = dr * 0.34f,
-                                        center = Offset(dx - dr * 0.28f, dy - dr * 0.28f),
-                                    )
-                                }
-                            }
-                        }
-
-                        // 3D-rendered CGI lemon (intact -> sliced -> split open with citrus cross-section)
-                        if (morphClamped < 0.98f) {
-                            val lemonAlpha = (1f - morphClamped).coerceIn(0f, 1f)
-                            val lemonBodyPath = createLemonSilhouette(cx, cy, baseR)
-                            val halfShift = split * baseR * 0.46f
-
-                            // Diagonal slice angle (-16°)
-                            val sliceAngleDeg = -16f
-                            val sliceRad = sliceAngleDeg * (PI.toFloat() / 180f)
-                            val nx = -sin(sliceRad)
-                            val ny = cos(sliceRad)
-
-                            if (split < 0.02f) {
-                                // Draw intact lemon before slice opens to avoid any AA seam between halves.
-                                translate(top = dropY) {
-                                    scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
-                                        drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
-                                        drawCgiLeafAndStem(cx, cy, baseR, lemonAlpha, swingDeg = squash * -10f)
-                                    }
-                                }
-                            } else {
-                                // Upper-left half
-                                translate(
-                                    left = -nx * halfShift - cos(sliceRad) * halfShift * 0.1f,
-                                    top = dropY - ny * halfShift,
-                                ) {
-                                    rotate(degrees = -split * 22f, pivot = Offset(cx, cy)) {
-                                        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
-                                            val topClip = createHalfPlaneClip(cx, cy, baseR * 2.5f, sliceAngleDeg, upper = true)
-                                            clipPath(topClip) {
-                                                drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
-                                            }
-                                            // Stem & sculpted two-tone leaf
-                                            drawCgiLeafAndStem(cx, cy, baseR, lemonAlpha, swingDeg = squash * -10f)
-                                            // Glowing juicy cross-section revealed on split
-                                            drawCitrusCrossSection(
-                                                cx = cx,
-                                                cy = cy,
-                                                r = baseR,
-                                                angleDeg = sliceAngleDeg,
-                                                alpha = lemonAlpha * split.coerceIn(0f, 1f),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Lower-right half
-                                translate(
-                                    left = nx * halfShift + cos(sliceRad) * halfShift * 0.1f,
-                                    top = dropY + ny * halfShift,
-                                ) {
-                                    rotate(degrees = split * 22f, pivot = Offset(cx, cy)) {
-                                        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
-                                            val botClip = createHalfPlaneClip(cx, cy, baseR * 2.5f, sliceAngleDeg, upper = false)
-                                            clipPath(botClip) {
-                                                drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
-                                            }
-                                            drawCitrusCrossSection(
-                                                cx = cx,
-                                                cy = cy,
-                                                r = baseR,
-                                                angleDeg = sliceAngleDeg,
-                                                alpha = lemonAlpha * split.coerceIn(0f, 1f),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // High-contrast katana energy slash along -16°
-                            if (slash > 0.01f && split < 0.72f) {
-                                val sAlpha = (1f - (split / 0.72f).coerceIn(0f, 1f))
-                                val halfLen = baseR * 1.65f * slash
-                                rotate(degrees = sliceAngleDeg, pivot = Offset(cx, cy + dropY)) {
-                                    // Emerald outer plasma glow
-                                    drawLine(
-                                        color = LeafLight.copy(alpha = sAlpha * 0.55f),
-                                        start = Offset(cx - halfLen, cy + dropY),
-                                        end = Offset(cx + halfLen, cy + dropY),
-                                        strokeWidth = baseR * 0.24f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    // Golden mid glow
-                                    drawLine(
-                                        color = SunCore.copy(alpha = sAlpha * 0.85f),
-                                        start = Offset(cx - halfLen, cy + dropY),
-                                        end = Offset(cx + halfLen, cy + dropY),
-                                        strokeWidth = baseR * 0.14f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    // Pure white hot blade core
-                                    drawLine(
-                                        color = Color.White.copy(alpha = sAlpha),
-                                        start = Offset(cx - halfLen, cy + dropY),
-                                        end = Offset(cx + halfLen, cy + dropY),
-                                        strokeWidth = baseR * 0.055f,
+                                        color = LemonInk.copy(alpha = if (k % 3 == 0) 0.42f else 0.18f),
+                                        start = Offset(cx + cos(ang) * tIn, cy + sin(ang) * tIn),
+                                        end = Offset(cx + cos(ang) * dialR, cy + sin(ang) * dialR),
+                                        strokeWidth = if (k % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
                                         cap = StrokeCap.Round,
                                     )
                                 }
                             }
-                        }
 
-                        // Central radiance flash during morph
-                        if (flash > 0.01f) {
+                            // Ambient radial halo behind the hero object
+                            val haloR = baseR * (1.55f + flash * 0.65f) * glowPulse
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = flash * 0.92f),
-                                        SunCore.copy(alpha = flash * 0.58f),
+                                        LemonCream.copy(alpha = 0.55f + flash * 0.35f),
+                                        LemonGreen.copy(alpha = 0.14f * morphClamped),
                                         Color.Transparent,
                                     ),
                                     center = Offset(cx, cy),
-                                    radius = baseR * (1.25f + flash * 0.85f),
+                                    radius = haloR,
                                 ),
-                                radius = baseR * (1.25f + flash * 0.85f),
+                                radius = haloR,
                                 center = Offset(cx, cy),
                             )
-                        }
 
-                        // Beveled, glossy 6-slice Lemonn Circle spinning & springing into place
-                        if (morphClamped > 0.01f) {
-                            val outerR = minOf(size.width, size.height) * 0.43f * (0.42f + 0.58f * morph)
-                            val innerR = outerR * (72f / 172f)
-                            val outerRect = Rect(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
-                            val innerRect = Rect(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
-                            val sweep = 57.2f
-
-                            // Soft drop shadow beneath the settled Circle
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        LemonShadowRim.copy(alpha = 0.28f * morphClamped),
-                                        Color.Transparent,
+                            if (morphClamped < 0.95f) {
+                                val shadowAlpha = (0.14f + drop * 0.22f) * (1f - morphClamped)
+                                val shadowW = baseR * (0.95f + drop * 0.85f + split * 0.35f) * scaleX
+                                val shadowH = baseR * (0.18f + drop * 0.14f)
+                                drawOval(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            LemonShadowRim.copy(alpha = shadowAlpha),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(cx, cy + baseR * 0.96f),
+                                        radius = shadowW * 0.55f,
                                     ),
-                                    center = Offset(cx, cy + outerR * 0.14f),
-                                    radius = outerR * 1.12f,
-                                ),
-                                radius = outerR * 1.12f,
-                                center = Offset(cx, cy + outerR * 0.14f),
-                            )
+                                    topLeft = Offset(cx - shadowW / 2f, cy + baseR * 0.96f - shadowH / 2f),
+                                    size = Size(shadowW, shadowH),
+                                )
+                            }
 
-                            rotate(degrees = (1f - morph) * -140f, pivot = Offset(cx, cy)) {
-                                for (i in 0 until 6) {
-                                    val start = -90f + i * 60f - sweep / 2f
-                                    val wedge = Path().apply {
-                                        arcTo(outerRect, start, sweep, forceMoveTo = true)
-                                        arcTo(innerRect, start + sweep, -sweep, forceMoveTo = false)
-                                        close()
-                                    }
-                                    val wedgeBrush = if (i == 1) {
-                                        // Glossy emerald accent wedge with shimmering pulse
-                                        val shimmer = if (showContent) sin(ambientPhase * 2f * PI.toFloat()) * 0.16f else 0f
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                GreenGloss.copy(alpha = morphClamped),
-                                                LemonGreen.copy(alpha = morphClamped),
-                                                GreenDeep.copy(alpha = morphClamped),
-                                            ),
-                                            start = Offset(cx - outerR * (0.1f + shimmer), cy - outerR),
-                                            end = Offset(cx + outerR * (0.9f - shimmer), cy + outerR * 0.2f),
+                            if (drop in 0.05f..0.95f) {
+                                val lineAlpha = (1f - drop).coerceIn(0f, 1f) * 0.65f
+                                val offsets = floatArrayOf(-0.78f, -0.34f, 0.34f, 0.78f)
+                                offsets.forEachIndexed { idx, ox ->
+                                    val lx = cx + ox * baseR
+                                    val topY = cy + dropY - baseR * (1.85f + (idx % 2) * 0.55f)
+                                    val botY = cy + dropY - baseR * 0.65f
+                                    drawLine(
+                                        color = LemonCream.copy(alpha = lineAlpha),
+                                        start = Offset(lx, topY),
+                                        end = Offset(lx, botY),
+                                        strokeWidth = baseR * 0.045f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                            }
+
+                            if (wave in 0.01f..0.99f) {
+                                val waveAlpha = (1f - wave) * 0.72f
+                                val wr = baseR * (0.8f + wave * 1.45f)
+                                drawOval(
+                                    color = LemonCream.copy(alpha = waveAlpha),
+                                    topLeft = Offset(cx - wr, cy + baseR * 0.9f - wr * 0.2f),
+                                    size = Size(wr * 2f, wr * 0.4f),
+                                    style = Stroke(width = baseR * 0.07f * (1f - wave * 0.6f)),
+                                )
+                            }
+
+                            if (splash in 0.02f..0.98f) {
+                                val ringAlpha = (1f - splash) * 0.55f
+                                drawCircle(
+                                    color = SplashCream.copy(alpha = ringAlpha),
+                                    radius = baseR * (0.65f + splash * 1.55f),
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = baseR * 0.09f * (1f - splash * 0.7f)),
+                                )
+                                drawCircle(
+                                    color = SplashLime.copy(alpha = ringAlpha * 0.65f),
+                                    radius = baseR * (0.45f + splash * 1.2f),
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = baseR * 0.045f * (1f - splash * 0.65f)),
+                                )
+                            }
+
+                            if (splash > 0.01f && splash < 0.99f) {
+                                droplets.forEach { d ->
+                                    val t = ((splash - d.delayFraction) / (1f - d.delayFraction)).coerceIn(0f, 1f)
+                                    if (t > 0f && t < 1f) {
+                                        val dist = baseR * d.speed * 1.75f * t
+                                        val gravity = baseR * 0.95f * t * t
+                                        val dx = cx + cos(d.angleRad) * dist
+                                        val dy = cy + sin(d.angleRad) * dist + gravity
+                                        val dr = baseR * d.radiusFactor * (1f - t * 0.55f)
+                                        val da = (1f - t * t).coerceIn(0f, 1f)
+
+                                        val prevDist = baseR * d.speed * 1.75f * (t - 0.09f).coerceAtLeast(0f)
+                                        val prevGrav = baseR * 0.95f * (t - 0.09f).coerceAtLeast(0f) * (t - 0.09f).coerceAtLeast(0f)
+                                        drawLine(
+                                            color = d.color.copy(alpha = da * 0.48f),
+                                            start = Offset(cx + cos(d.angleRad) * prevDist, cy + sin(d.angleRad) * prevDist + prevGrav),
+                                            end = Offset(dx, dy),
+                                            strokeWidth = dr * 0.95f,
+                                            cap = StrokeCap.Round,
                                         )
-                                    } else {
-                                        Brush.linearGradient(
+                                        drawCircle(color = d.color.copy(alpha = da), radius = dr, center = Offset(dx, dy))
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = da * 0.78f),
+                                            radius = dr * 0.34f,
+                                            center = Offset(dx - dr * 0.28f, dy - dr * 0.28f),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (morphClamped < 0.98f) {
+                                val lemonAlpha = (1f - morphClamped).coerceIn(0f, 1f)
+                                val lemonBodyPath = createLemonSilhouette(cx, cy, baseR)
+                                val halfShift = split * baseR * 0.46f
+                                val sliceAngleDeg = -16f
+                                val sliceRad = sliceAngleDeg * (PI.toFloat() / 180f)
+                                val nx = -sin(sliceRad)
+                                val ny = cos(sliceRad)
+
+                                if (split < 0.02f) {
+                                    translate(top = dropY) {
+                                        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
+                                            drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
+                                            drawCgiLeafAndStem(cx, cy, baseR, lemonAlpha, swingDeg = squash * -10f)
+                                        }
+                                    }
+                                } else {
+                                    translate(
+                                        left = -nx * halfShift - cos(sliceRad) * halfShift * 0.1f,
+                                        top = dropY - ny * halfShift,
+                                    ) {
+                                        rotate(degrees = -split * 22f, pivot = Offset(cx, cy)) {
+                                            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
+                                                val topClip = createHalfPlaneClip(cx, cy, baseR * 2.5f, sliceAngleDeg, upper = true)
+                                                clipPath(topClip) {
+                                                    drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
+                                                }
+                                                drawCgiLeafAndStem(cx, cy, baseR, lemonAlpha, swingDeg = squash * -10f)
+                                                drawCitrusCrossSection(
+                                                    cx = cx,
+                                                    cy = cy,
+                                                    r = baseR,
+                                                    angleDeg = sliceAngleDeg,
+                                                    alpha = lemonAlpha * split.coerceIn(0f, 1f),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    translate(
+                                        left = nx * halfShift + cos(sliceRad) * halfShift * 0.1f,
+                                        top = dropY + ny * halfShift,
+                                    ) {
+                                        rotate(degrees = split * 22f, pivot = Offset(cx, cy)) {
+                                            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(cx, cy)) {
+                                                val botClip = createHalfPlaneClip(cx, cy, baseR * 2.5f, sliceAngleDeg, upper = false)
+                                                clipPath(botClip) {
+                                                    drawCgiLemonBody(cx, cy, baseR, lemonBodyPath, pores, lemonAlpha)
+                                                }
+                                                drawCitrusCrossSection(
+                                                    cx = cx,
+                                                    cy = cy,
+                                                    r = baseR,
+                                                    angleDeg = sliceAngleDeg,
+                                                    alpha = lemonAlpha * split.coerceIn(0f, 1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (slash > 0.01f && split < 0.72f) {
+                                    val sAlpha = (1f - (split / 0.72f).coerceIn(0f, 1f))
+                                    val halfLen = baseR * 1.65f * slash
+                                    rotate(degrees = sliceAngleDeg, pivot = Offset(cx, cy + dropY)) {
+                                        drawLine(
+                                            color = LeafLight.copy(alpha = sAlpha * 0.55f),
+                                            start = Offset(cx - halfLen, cy + dropY),
+                                            end = Offset(cx + halfLen, cy + dropY),
+                                            strokeWidth = baseR * 0.24f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = SunCore.copy(alpha = sAlpha * 0.85f),
+                                            start = Offset(cx - halfLen, cy + dropY),
+                                            end = Offset(cx + halfLen, cy + dropY),
+                                            strokeWidth = baseR * 0.14f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = Color.White.copy(alpha = sAlpha),
+                                            start = Offset(cx - halfLen, cy + dropY),
+                                            end = Offset(cx + halfLen, cy + dropY),
+                                            strokeWidth = baseR * 0.055f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (flash > 0.01f) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = flash * 0.92f),
+                                            SunCore.copy(alpha = flash * 0.58f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(cx, cy),
+                                        radius = baseR * (1.25f + flash * 0.85f),
+                                    ),
+                                    radius = baseR * (1.25f + flash * 0.85f),
+                                    center = Offset(cx, cy),
+                                )
+                            }
+
+                            if (morphClamped > 0.01f) {
+                                val outerR = minOf(size.width, size.height) * 0.40f * (0.42f + 0.58f * morph)
+                                val innerR = outerR * (72f / 172f)
+                                val outerRect = Rect(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
+                                val innerRect = Rect(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
+                                val sweep = 57.2f
+
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            LemonShadowRim.copy(alpha = 0.28f * morphClamped),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(cx, cy + outerR * 0.14f),
+                                        radius = outerR * 1.12f,
+                                    ),
+                                    radius = outerR * 1.12f,
+                                    center = Offset(cx, cy + outerR * 0.14f),
+                                )
+
+                                rotate(degrees = (1f - morph) * -140f, pivot = Offset(cx, cy)) {
+                                    for (i in 0 until 6) {
+                                        val start = -90f + i * 60f - sweep / 2f
+                                        val wedge = Path().apply {
+                                            arcTo(outerRect, start, sweep, forceMoveTo = true)
+                                            arcTo(innerRect, start + sweep, -sweep, forceMoveTo = false)
+                                            close()
+                                        }
+                                        val wedgeBrush = if (i == 1) {
+                                            val shimmer = if (showContent) sin(ambientPhase * 2f * PI.toFloat()) * 0.16f else 0f
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    GreenGloss.copy(alpha = morphClamped),
+                                                    LemonGreen.copy(alpha = morphClamped),
+                                                    GreenDeep.copy(alpha = morphClamped),
+                                                ),
+                                                start = Offset(cx - outerR * (0.1f + shimmer), cy - outerR),
+                                                end = Offset(cx + outerR * (0.9f - shimmer), cy + outerR * 0.2f),
+                                            )
+                                        } else {
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    InkTopHighlight.copy(alpha = morphClamped),
+                                                    LemonInk.copy(alpha = morphClamped),
+                                                    InkDeep.copy(alpha = morphClamped),
+                                                ),
+                                                start = Offset(cx - outerR, cy - outerR),
+                                                end = Offset(cx + outerR, cy + outerR),
+                                            )
+                                        }
+                                        drawPath(wedge, brush = wedgeBrush)
+                                    }
+
+                                    drawArc(
+                                        color = LemonCream.copy(alpha = 0.26f * morphClamped),
+                                        startAngle = -145f,
+                                        sweepAngle = 110f,
+                                        useCenter = false,
+                                        topLeft = Offset(cx - outerR * 0.96f, cy - outerR * 0.96f),
+                                        size = Size(outerR * 1.92f, outerR * 1.92f),
+                                        style = Stroke(width = outerR * 0.032f, cap = StrokeCap.Round),
+                                    )
+
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
                                             colors = listOf(
                                                 InkTopHighlight.copy(alpha = morphClamped),
                                                 LemonInk.copy(alpha = morphClamped),
                                                 InkDeep.copy(alpha = morphClamped),
                                             ),
-                                            start = Offset(cx - outerR, cy - outerR),
-                                            end = Offset(cx + outerR, cy + outerR),
-                                        )
-                                    }
-                                    drawPath(wedge, brush = wedgeBrush)
+                                            center = Offset(cx - outerR * 0.1f, cy - outerR * 0.12f),
+                                            radius = outerR * (72f / 172f),
+                                        ),
+                                        radius = outerR * (58f / 172f),
+                                        center = Offset(cx, cy),
+                                    )
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                SunCore.copy(alpha = morphClamped),
+                                                LemonYellow.copy(alpha = morphClamped),
+                                                LemonAmberDeep.copy(alpha = morphClamped),
+                                            ),
+                                            center = Offset(cx - outerR * 0.035f, cy - outerR * 0.035f),
+                                            radius = outerR * (26f / 172f),
+                                        ),
+                                        radius = outerR * (21f / 172f),
+                                        center = Offset(cx, cy),
+                                    )
                                 }
 
-                                // Outer bright rim highlight for crisp CGI sheen
-                                drawArc(
-                                    color = LemonCream.copy(alpha = 0.26f * morphClamped),
-                                    startAngle = -145f,
-                                    sweepAngle = 110f,
-                                    useCenter = false,
-                                    topLeft = Offset(cx - outerR * 0.96f, cy - outerR * 0.96f),
-                                    size = Size(outerR * 1.92f, outerR * 1.92f),
-                                    style = Stroke(width = outerR * 0.032f, cap = StrokeCap.Round),
-                                )
-
-                                // Center hub with dimensional gradient + golden dot
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            InkTopHighlight.copy(alpha = morphClamped),
-                                            LemonInk.copy(alpha = morphClamped),
-                                            InkDeep.copy(alpha = morphClamped),
-                                        ),
-                                        center = Offset(cx - outerR * 0.1f, cy - outerR * 0.12f),
-                                        radius = outerR * (72f / 172f),
-                                    ),
-                                    radius = outerR * (58f / 172f),
-                                    center = Offset(cx, cy),
-                                )
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            SunCore.copy(alpha = morphClamped),
-                                            LemonYellow.copy(alpha = morphClamped),
-                                            LemonAmberDeep.copy(alpha = morphClamped),
-                                        ),
-                                        center = Offset(cx - outerR * 0.035f, cy - outerR * 0.035f),
-                                        radius = outerR * (26f / 172f),
-                                    ),
-                                    radius = outerR * (21f / 172f),
-                                    center = Offset(cx, cy),
-                                )
-                            }
-
-                            // Subtle sparkling orbit dots once settled
-                            if (showContent) {
-                                for (s in 0 until 3) {
-                                    val orbitAngle = ambientPhase * 2f * PI.toFloat() + s * (2f * PI.toFloat() / 3f)
-                                    val ox = cx + cos(orbitAngle) * outerR * 1.12f
-                                    val oy = cy + sin(orbitAngle) * outerR * 1.12f
-                                    val dotR = outerR * (0.032f + 0.014f * sin(orbitAngle * 2f))
-                                    val dotColor = if (s == 0) LeafLight else LemonCream
-                                    drawCircle(
-                                        color = dotColor.copy(alpha = 0.72f),
-                                        radius = dotR,
-                                        center = Offset(ox, oy),
-                                    )
+                                if (showContent) {
+                                    for (s in 0 until 3) {
+                                        val orbitAngle = ambientPhase * 2f * PI.toFloat() + s * (2f * PI.toFloat() / 3f)
+                                        val ox = cx + cos(orbitAngle) * outerR * 1.12f
+                                        val oy = cy + sin(orbitAngle) * outerR * 1.12f
+                                        val dotR = outerR * (0.030f + 0.012f * sin(orbitAngle * 2f))
+                                        val dotColor = if (s == 0) LeafLight else LemonCream
+                                        drawCircle(color = dotColor.copy(alpha = 0.78f), radius = dotR, center = Offset(ox, oy))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            AnimatedVisibility(
-                visible = showGetStarted && showContent,
-                enter = fadeIn(tween(340)) + slideInVertically(tween(380)) { it / 3 },
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                if (showGetStarted && showContent) {
                     Text(
-                        text = "Welcome to Lemonn",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = LemonInk,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "Your radial file converter for Android. All conversions run offline on your phone.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = LemonInk,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    IntroFeatureCard(
-                        title = "Private & on-device",
-                        body = "Images, PDF, ZIP, QR, OCR, and media run locally on your phone.",
-                    )
-                    IntroFeatureCard(
-                        title = "One Circle, three tabs",
-                        body = "Convert, use Tools, or run Actions — or share any file straight into Lemonn.",
-                    )
-                    IntroFeatureCard(
-                        title = "Verified & notified",
-                        body = "Every output is checked, ready to rename, and notifies you when done.",
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LemonCream)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Developed by Jyothi Raditya C",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = LemonInk,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = "© 2026 Jyothi Raditya C. All rights reserved.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LemonInkMuted,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-
-                    LemonnPillButton(
-                        text = "Get started",
-                        onClick = onGetStarted,
+                        text = "Tap the circle to replay",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LemonInk.copy(alpha = 0.62f),
+                        modifier = Modifier.padding(bottom = 14.dp),
                     )
                 }
             }
+
+            // Bottom obsidian full-width editorial poster sheet (zero cards, razor-sharp hierarchy)
+            AnimatedVisibility(
+                visible = showGetStarted && showContent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.54f),
+                enter = fadeIn(tween(260)) + slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetY = { it / 2 },
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp))
+                        .background(InkDeep)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 26.dp, vertical = 28.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Big two-tone headline
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column {
+                            Text(
+                                text = "One circle.",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 38.sp,
+                                    lineHeight = 42.sp,
+                                ),
+                                color = LemonCream,
+                            )
+                            Text(
+                                text = "Every file.",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 38.sp,
+                                    lineHeight = 42.sp,
+                                ),
+                                color = LemonYellow,
+                            )
+                        }
+                        Text(
+                            text = "Convert, clean, scan, and share locally — right from your phone.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = LemonCream.copy(alpha = 0.76f),
+                        )
+                    }
+
+                    // Minimalist Swiss index list with hairline dividers (no box clutter)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        EditorialIndexRow(
+                            index = "01",
+                            title = "Convert",
+                            detail = "PNG · JPG · WebP · PDF · ZIP · MP4 · M4A",
+                            dotColor = LemonYellow,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(LemonCream.copy(alpha = 0.14f)),
+                        )
+                        EditorialIndexRow(
+                            index = "02",
+                            title = "Tools",
+                            detail = "Strip EXIF · QR · OCR · Gray · ≤200KB",
+                            dotColor = LemonGreen,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(LemonCream.copy(alpha = 0.14f)),
+                        )
+                        EditorialIndexRow(
+                            index = "03",
+                            title = "Actions",
+                            detail = "SHA-256 · Info · Base64 · Share · Open",
+                            dotColor = Color(0xFFFFB703),
+                        )
+                    }
+
+                    // High-contrast yellow CTA + whisper-quiet creator credit
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LemonnPillButton(
+                            text = "Get started  →",
+                            onClick = onGetStarted,
+                            containerColor = LemonYellow,
+                            contentColor = LemonInk,
+                            borderColor = LemonYellow,
+                        )
+                        Text(
+                            text = "Developed by Jyothi Raditya C · © 2026",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LemonCream.copy(alpha = 0.48f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun EditorialIndexRow(
+    index: String,
+    title: String,
+    detail: String,
+    dotColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = index,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp,
+            ),
+            color = dotColor,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = LemonCream,
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = LemonCream.copy(alpha = 0.65f),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
     }
 }
 
@@ -786,10 +930,8 @@ private fun createLemonSilhouette(cx: Float, cy: Float, r: Float): Path {
     val h = r * 0.84f
     return Path().apply {
         moveTo(cx - w, cy)
-        // Left citrus nipple -> top curve -> right citrus nipple
         cubicTo(cx - w * 0.88f, cy - h * 0.85f, cx - r * 0.45f, cy - h, cx, cy - h)
         cubicTo(cx + r * 0.45f, cy - h, cx + w * 0.88f, cy - h * 0.85f, cx + w, cy)
-        // Right citrus nipple -> bottom curve -> back to left
         cubicTo(cx + w * 0.88f, cy + h * 0.85f, cx + r * 0.45f, cy + h, cx, cy + h)
         cubicTo(cx - r * 0.45f, cy + h, cx - w * 0.88f, cy + h * 0.85f, cx - w, cy)
         close()
@@ -825,7 +967,6 @@ private fun DrawScope.drawCgiLemonBody(
     pores: List<PoreDot>,
     alpha: Float,
 ) {
-    // Rich 3D spherical lighting gradient across the citrus rind
     drawPath(
         path = bodyPath,
         brush = Brush.radialGradient(
@@ -839,8 +980,6 @@ private fun DrawScope.drawCgiLemonBody(
             radius = r * 1.62f,
         ),
     )
-
-    // Subtle procedural rind dimple texture
     clipPath(bodyPath) {
         pores.forEach { p ->
             drawCircle(
@@ -854,15 +993,11 @@ private fun DrawScope.drawCgiLemonBody(
             )
         }
     }
-
-    // Crisp dark editorial rim outline for cohesion with Lemonn's style
     drawPath(
         path = bodyPath,
         color = LemonInk.copy(alpha = 0.85f * alpha),
         style = Stroke(width = r * 0.055f),
     )
-
-    // Glossy specular top-left highlight crescent
     drawOval(
         color = Color.White.copy(alpha = 0.62f * alpha),
         topLeft = Offset(cx - r * 0.56f, cy - r * 0.54f),
@@ -873,8 +1008,6 @@ private fun DrawScope.drawCgiLemonBody(
         radius = r * 0.085f,
         center = Offset(cx - r * 0.44f, cy - r * 0.42f),
     )
-
-    // Soft warm bounce light on bottom-right rim
     drawArc(
         color = SunCore.copy(alpha = 0.42f * alpha),
         startAngle = 15f,
@@ -895,7 +1028,6 @@ private fun DrawScope.drawCgiLeafAndStem(
 ) {
     val pivot = Offset(cx + r * 0.08f, cy - r * 0.82f)
     rotate(degrees = swingDeg, pivot = pivot) {
-        // Tiny curved stem
         drawLine(
             color = StemBrown.copy(alpha = alpha),
             start = Offset(cx + r * 0.04f, cy - r * 0.78f),
@@ -903,7 +1035,6 @@ private fun DrawScope.drawCgiLeafAndStem(
             strokeWidth = r * 0.07f,
             cap = StrokeCap.Round,
         )
-        // Sculpted two-tone leaf
         val leafPath = Path().apply {
             moveTo(cx + r * 0.12f, cy - r * 0.88f)
             quadraticTo(cx + r * 0.46f, cy - r * 1.38f, cx + r * 0.82f, cy - r * 1.04f)
@@ -927,7 +1058,6 @@ private fun DrawScope.drawCgiLeafAndStem(
             color = LemonInk.copy(alpha = 0.65f * alpha),
             style = Stroke(width = r * 0.032f),
         )
-        // Central glossy leaf vein
         drawLine(
             color = LemonCream.copy(alpha = 0.65f * alpha),
             start = Offset(cx + r * 0.2f, cy - r * 0.9f),
@@ -951,13 +1081,11 @@ private fun DrawScope.drawCitrusCrossSection(
         val topLeft = Offset(cx - rx, cy - ry)
         val ovalSize = Size(rx * 2f, ry * 2f)
 
-        // Creamy pith ring
         drawOval(
             color = SplashCream.copy(alpha = alpha),
             topLeft = topLeft,
             size = ovalSize,
         )
-        // Juicy amber pulp interior
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -970,7 +1098,6 @@ private fun DrawScope.drawCitrusCrossSection(
             topLeft = Offset(cx - rx * 0.88f, cy - ry * 0.76f),
             size = Size(rx * 1.76f, ry * 1.52f),
         )
-        // Segment dividers
         for (i in 1 until 6) {
             val sx = cx - rx * 0.8f + (i / 6f) * (rx * 1.6f)
             drawLine(
@@ -981,31 +1108,5 @@ private fun DrawScope.drawCitrusCrossSection(
                 cap = StrokeCap.Round,
             )
         }
-    }
-}
-
-@Composable
-private fun IntroFeatureCard(
-    title: String,
-    body: String,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(LemonCream.copy(alpha = 0.96f))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = LemonInk,
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = LemonInkMuted,
-        )
     }
 }

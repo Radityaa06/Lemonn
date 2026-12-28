@@ -36,12 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +57,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.ResultInfo
 import org.lemonn.android.model.SliceAction
@@ -64,6 +69,7 @@ import org.lemonn.android.notify.ConversionNotifier
 import org.lemonn.android.ui.components.AppTourCatalog
 import org.lemonn.android.ui.components.AppTourOverlay
 import org.lemonn.android.ui.components.TourDestination
+import org.lemonn.android.ui.components.TourTarget
 import org.lemonn.android.ui.screens.GuideScreen
 import org.lemonn.android.ui.screens.HistoryScreen
 import org.lemonn.android.ui.screens.HomeScreen
@@ -116,6 +122,10 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var activeNotices by remember { mutableStateOf<List<ActiveNotice>>(emptyList()) }
     var tourStepIndex by remember { mutableStateOf<Int?>(null) }
+    val tourAnchors = remember { mutableStateMapOf<TourTarget, Rect>() }
+    val recordAnchor: (TourTarget, Rect) -> Unit = { target, rect ->
+        tourAnchors[target] = rect
+    }
 
     fun refreshNotices() {
         activeNotices = ConversionNotifier.activeNotifications(context)
@@ -123,6 +133,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
 
     fun sendWelcomeIfAllowed() {
         if (vm.trySendWelcomeNotification()) {
+            LemonnSound.play(SoundCue.NOTIFY, HapticCue.LIGHT_TICK)
             refreshNotices()
         }
     }
@@ -309,6 +320,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                 Button(
                     onClick = {
                         ConversionNotifier.clearAll(context)
+                        LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
                         refreshNotices()
                         Toast.makeText(context, "Notifications cleared", Toast.LENGTH_SHORT).show()
                         showNotificationsDialog = false
@@ -531,9 +543,11 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         Toast.makeText(context, "Cancelled", Toast.LENGTH_SHORT).show()
                     },
                     onNotificationsClick = {
+                        LemonnSound.play(SoundCue.NOTIFY, HapticCue.LIGHT_TICK)
                         refreshNotices()
                         showNotificationsDialog = true
                     },
+                    onTourAnchor = recordAnchor,
                     onSelectTab = ::navigateToTab,
                 )
             }
@@ -558,6 +572,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     },
                     onDeleteEntry = vm::deleteHistoryEntry,
                     onClearHistory = vm::clearHistory,
+                    onTourAnchor = recordAnchor,
                     onSelectTab = ::navigateToTab,
                 )
             }
@@ -574,8 +589,10 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     onPickOutputFolder = { folderPicker.launch(null) },
                     onToggleReplaceOriginal = vm::toggleReplaceOriginal,
                     onToggleKeepHistory = vm::toggleKeepHistory,
+                    onToggleSoundEffects = vm::toggleSoundEffects,
                     onClearNotifications = {
                         ConversionNotifier.clearAll(context)
+                        LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
                         refreshNotices()
                         Toast.makeText(context, "Notifications cleared", Toast.LENGTH_SHORT).show()
                     },
@@ -606,6 +623,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         introModeIsManual = true
                         backStack.add(IntroKey)
                     },
+                    onTourAnchor = recordAnchor,
                     onSelectTab = ::navigateToTab,
                 )
             }
@@ -683,17 +701,26 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
             stepIndex = activeTourIdx,
             totalSteps = AppTourCatalog.steps.size,
             step = currentStep,
+            targetBounds = tourAnchors[currentStep.target],
             onBack = {
-                if (activeTourIdx > 0) navigateToTourStep(activeTourIdx - 1)
+                if (activeTourIdx > 0) {
+                    LemonnSound.play(SoundCue.TAB_SWITCH, HapticCue.TAB_SNAP)
+                    navigateToTourStep(activeTourIdx - 1)
+                }
             },
             onNext = {
                 if (activeTourIdx < AppTourCatalog.steps.lastIndex) {
+                    LemonnSound.play(SoundCue.TAB_SWITCH, HapticCue.TAB_SNAP)
                     navigateToTourStep(activeTourIdx + 1)
                 } else {
+                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
                     finishTour()
                 }
             },
-            onSkip = ::finishTour,
+            onSkip = {
+                LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
+                finishTour()
+            },
         )
     }
     }

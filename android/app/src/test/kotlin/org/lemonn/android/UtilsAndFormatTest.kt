@@ -58,7 +58,7 @@ class UtilsAndFormatTest {
 
     @Test
     fun appTourCoversAllPrimaryScreens() {
-        assertEquals(7, AppTourCatalog.steps.size)
+        assertEquals(6, AppTourCatalog.steps.size)
         AppTourCatalog.steps.forEach { step ->
             assertFalse("Blank tour title", step.title.isBlank())
             assertFalse("Blank tour description", step.description.isBlank())
