@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Classic Lemonn yellow emblem with dark hub, segmented conversion arcs, and green leaf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Center dark hub -->
+    <path
+        android:fillColor="#1F1F24"
+        android:pathData="M54,44a10,10 0 1,0 0.01,0z" />
+    <!-- Segmented arcs -->
+    <path
+        android:strokeColor="#1F1F24"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,31 A23,23 0 0,1 74,43" />
+    <path
+        android:strokeColor="#1F1F24"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M74,65 A23,23 0 0,1 46,75.5" />
+    <path
+        android:strokeColor="#1F1F24"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M34,65 A23,23 0 0,1 41,35" />
+    <!-- Crisp green leaf -->
+    <path
+        android:fillColor="#2FC46E"
+        android:pathData="M54,28 C54,21 63,19 68,22 C68,28 60,31 54,28 Z" />
+</vector>

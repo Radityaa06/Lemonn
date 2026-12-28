@@ -1,0 +1,27 @@
+// Copyright (c) 2026 Jyothi Raditya C. All rights reserved.
+// Unauthorized copying, modification, or distribution is strictly prohibited.
+package org.lemonn.android
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object IntroKey : NavKey
+
+@Serializable
+data object HomeKey : NavKey
+
+@Serializable
+data object HistoryKey : NavKey
+
+@Serializable
+data object SettingsKey : NavKey
+
+@Serializable
+data object GuideKey : NavKey
+
+@Serializable
+data object RenameKey : NavKey
+
+@Serializable
+data object ResultKey : NavKey
