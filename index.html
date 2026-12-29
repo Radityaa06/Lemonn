@@ -171,7 +171,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
   <details><summary>Can it replace my original file?</summary><p>Yes, with Safe Replace Original, which validates the new file first. Archives that try to write outside their folder (Zip-Slip) are blocked.</p></details>
   <details><summary>Where are settings and history kept?</summary><p>On your computer: in Application Support on macOS and in %APPDATA%\Lemonn on Windows.</p></details>
   <details><summary>Windows SmartScreen blocks the installer</summary><p>Click More info, then Run anyway. You may see this on first launch because the build is unsigned.</p></details>
-  <details><summary>macOS says it can’t open the app</summary><p>Because this build is ad-hoc signed (not yet Apple-notarized), click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> — or install &amp; launch directly with one Terminal command:</p><code id="cmd">curl -L https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip -o /tmp/Lemonn.zip &amp;&amp; ditto -x -k /tmp/Lemonn.zip /Applications &amp;&amp; xattr -dr com.apple.quarantine /Applications/Lemonn.app &amp;&amp; rm /tmp/Lemonn.zip &amp;&amp; open /Applications/Lemonn.app</code><button class="copy">Copy command</button></details>
+  <details><summary>macOS says it can’t open the app</summary><p>Because this build is ad-hoc signed (not yet Apple-notarized), click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> — or install &amp; launch directly with one Terminal command:</p><code id="cmd">curl -L https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip -o /tmp/Lemonn.zip &amp;&amp; ditto -x -k /tmp/Lemonn.zip /Applications &amp;&amp; xattr -dr com.apple.quarantine /Applications/Lemonn.app &amp;&amp; rm /tmp/Lemonn.zip &amp;&amp; open /Applications/Lemonn.app</code><button class="copy">Copy command</button></details>
 </section>
 
 
@@ -185,7 +185,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
     <p class="note" id="download-count-note">Loading website click count…</p>
   </div>
     <div class="dl">
-    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/download/v1.0.3/Lemonn-macOS-universal.zip" title="Download Lemonn v1.0.3 for macOS">macOS 14+ (universal · v1.0.3)</a>
+    <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-macOS-universal.zip" title="Download the latest Lemonn v1.1.0 for macOS">macOS 14+ (universal · v1.1.0)</a>
     <a class="btn" href="https://github.com/Radityaa06/Lemonn/releases/latest/download/Lemonn-android-release.apk" title="Download the latest Lemonn Android APK for Android 8.0+">Android 8.0+ (latest APK)</a>
     <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 10/11 (x64)<small>In development</small></a>
     <a class="btn is-locked" aria-disabled="true" tabindex="-1" title="Windows version under development">Windows 11 (ARM64)<small>In development</small></a>
