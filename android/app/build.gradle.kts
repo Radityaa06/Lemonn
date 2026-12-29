@@ -24,9 +24,14 @@ android {
     applicationId = "org.lemonn.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 13
+    versionCode = 14
     versionName = "1.0.3"
     resValue("string", "admob_app_id", "ca-app-pub-9000030037020415~3420321782")
+    ndk {
+      // Universal for all real Android phones (64-bit arm64-v8a + legacy 32-bit armeabi-v7a).
+      // Drops emulator-only x86/x86_64 binaries to slash download size & prevent browser failures.
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
   }
 
   signingConfigs {
@@ -40,6 +45,9 @@ android {
         storePassword = storePass
         keyAlias = keyAliasVal
         keyPassword = keyPass
+        enableV1Signing = true
+        enableV2Signing = true
+        enableV3Signing = true
       }
     }
   }
@@ -70,6 +78,10 @@ android {
   }
 
   packaging {
+    jniLibs {
+      // Compress native .so libraries inside the APK so downloads are ~3-4x smaller & faster.
+      useLegacyPackaging = true
+    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
