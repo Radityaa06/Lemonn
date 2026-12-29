@@ -238,14 +238,23 @@ struct ConversionCoordinator {
                 await onUpdate(job.id, .completed, outs, outs.count > 1 ? "\(outs.count) files created" : "")
 
             case .document:
-                let outURL = ExternalTools.makeUniqueOutputURL(
-                    baseName: baseName,
-                    suffix: options.filenameSuffix,
-                    fileExtension: options.documentFormat.fileExtension,
-                    directory: outDir,
-                    overwrite: options.overwriteExisting
-                )
-                let out = try await DocumentEngine.convert(inputURL: inputURL, outputURL: outURL, targetFormat: options.documentFormat)
+                let out: URL
+                if options.slidesAction != .convert {
+                    out = try await PresentationEngine.process(
+                        inputURL: inputURL,
+                        outputDirectory: outDir,
+                        options: options
+                    )
+                } else {
+                    let outURL = ExternalTools.makeUniqueOutputURL(
+                        baseName: baseName,
+                        suffix: options.filenameSuffix,
+                        fileExtension: options.documentFormat.fileExtension,
+                        directory: outDir,
+                        overwrite: options.overwriteExisting
+                    )
+                    out = try await DocumentEngine.convert(inputURL: inputURL, outputURL: outURL, targetFormat: options.documentFormat)
+                }
                 try await verifyOrCleanup(url: out)
                 trashOriginalIfRequested(original: inputURL, outputs: [out], options: options)
                 await onUpdate(job.id, .completed, [out], "")

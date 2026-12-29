@@ -233,8 +233,9 @@ struct ConversionOptions: Codable {
     var imageGrayscale: Bool = false
     var imageRotateDegrees: Int = 0       // 0, 90, 180, 270
 
-    // Document options
+    // Document & Presentation options
     var documentFormat: DocumentOutputFormat = .pdf
+    var slidesAction: SlidesActionMode = .convert
 
     // PDF options
     var pdfAction: PDFActionMode = .toImages

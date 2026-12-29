@@ -233,6 +233,121 @@ struct LemonnTests {
         #expect(legacyTxt.contains("Quarterly Presentation Title"))
     }
 
+    @Test func presentationPowerhouseEnginesWork() async throws {
+        let tempDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // Build a rich .pptx package with slide, notes, core/app metadata, and embedded image
+        let pkgDir = tempDir.appendingPathComponent("rich_pptx", isDirectory: true)
+        let slidesDir = pkgDir.appendingPathComponent("ppt/slides", isDirectory: true)
+        let notesDir = pkgDir.appendingPathComponent("ppt/notesSlides", isDirectory: true)
+        let mediaDir = pkgDir.appendingPathComponent("ppt/media", isDirectory: true)
+        let propsDir = pkgDir.appendingPathComponent("docProps", isDirectory: true)
+        try FileManager.default.createDirectory(at: slidesDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: notesDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: propsDir, withIntermediateDirectories: true)
+
+        try """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Product Launch Deck</a:t></a:r></a:p><a:p><a:r><a:t>Zero cloud uploads</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+        </p:sld>
+        """.write(to: slidesDir.appendingPathComponent("slide1.xml"), atomically: true, encoding: .utf8)
+
+        try """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Remember to demo drag-and-drop</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+        </p:notes>
+        """.write(to: notesDir.appendingPathComponent("notesSlide1.xml"), atomically: true, encoding: .utf8)
+
+        try """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <dc:creator>Secret Author</dc:creator>
+          <cp:lastModifiedBy>Secret Editor</cp:lastModifiedBy>
+        </cp:coreProperties>
+        """.write(to: propsDir.appendingPathComponent("core.xml"), atomically: true, encoding: .utf8)
+
+        try """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Properties><Company>SecretCorp</Company></Properties>
+        """.write(to: propsDir.appendingPathComponent("app.xml"), atomically: true, encoding: .utf8)
+
+        // Create a real embedded JPEG inside ppt/media/
+        let imgURL = mediaDir.appendingPathComponent("photo1.jpg")
+        let imgData = try makeSyntheticJPEG(width: 240, height: 180)
+        try imgData.write(to: imgURL)
+
+        let pptxURL = tempDir.appendingPathComponent("launch.pptx")
+        let zipProc = Process()
+        zipProc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zipProc.currentDirectoryURL = pkgDir
+        zipProc.arguments = ["-rq", pptxURL.path, "."]
+        try zipProc.run()
+        zipProc.waitUntilExit()
+        #expect(zipProc.terminationStatus == 0)
+
+        // Verify wheel exposes dedicated PPT recipes in Convert and Tools
+        let convertTargets = QuickDropTarget.targets(for: [pptxURL])
+        #expect(convertTargets.contains { $0.id == "ppt_png" })
+        #expect(convertTargets.contains { $0.id == "ppt_notes" })
+        #expect(convertTargets.contains { $0.id == "ppt_media" })
+        let toolRecipes = CapabilityResolver.resolveAllWheelItems(for: [pptxURL], mode: .tools)
+        #expect(toolRecipes.contains { $0.id == "tool_ppt_compress" })
+        #expect(toolRecipes.contains { $0.id == "tool_ppt_meta" })
+
+        // 1. Speaker notes extraction
+        let notesOut = tempDir.appendingPathComponent("launch_notes.md")
+        _ = try await PresentationEngine.extractSpeakerNotes(inputURL: pptxURL, outputURL: notesOut)
+        let notesText = try String(contentsOf: notesOut, encoding: .utf8)
+        #expect(notesText.contains("Remember to demo drag-and-drop"))
+
+        // 2. Embedded media extraction
+        let mediaZip = tempDir.appendingPathComponent("launch_media.zip")
+        _ = try await PresentationEngine.extractEmbeddedMediaZip(inputURL: pptxURL, outputURL: mediaZip)
+        #expect(FileManager.default.fileExists(atPath: mediaZip.path))
+
+        // 3. Compress deck produces valid PPTX
+        let compOut = tempDir.appendingPathComponent("launch_compressed.pptx")
+        _ = try await PresentationEngine.compressPptxDeck(inputURL: pptxURL, outputURL: compOut)
+        #expect(FileManager.default.fileExists(atPath: compOut.path))
+
+        // 4. Strip metadata removes author & company
+        let cleanOut = tempDir.appendingPathComponent("launch_clean.pptx")
+        _ = try await PresentationEngine.stripDeckMetadata(inputURL: pptxURL, outputURL: cleanOut)
+        let verifyDir = tempDir.appendingPathComponent("clean_verify", isDirectory: true)
+        try FileManager.default.createDirectory(at: verifyDir, withIntermediateDirectories: true)
+        _ = try await ExternalTools.shared.runProcess(executable: "/usr/bin/unzip", arguments: ["-q", "-o", cleanOut.path, "-d", verifyDir.path])
+        let cleanCore = try String(contentsOf: verifyDir.appendingPathComponent("docProps/core.xml"), encoding: .utf8)
+        let cleanApp = try String(contentsOf: verifyDir.appendingPathComponent("docProps/app.xml"), encoding: .utf8)
+        #expect(!cleanCore.contains("Secret Author"))
+        #expect(!cleanApp.contains("SecretCorp"))
+
+        // 5. Slides -> PNG ZIP produces valid zip archive
+        let pngZip = tempDir.appendingPathComponent("launch_slides.zip")
+        _ = try await PresentationEngine.exportSlidesToPNGZip(inputURL: pptxURL, outputURL: pngZip, maxWidth: 960)
+        #expect(FileManager.default.fileExists(atPath: pngZip.path))
+    }
+
+    private func makeSyntheticJPEG(width: Int, height: Int) throws -> Data {
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw ConverterError.failedToWriteOutput("ctx failed")
+        }
+        ctx.setFillColor(CGColor(red: 0.98, green: 0.85, blue: 0.1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let img = ctx.makeImage() else { throw ConverterError.failedToWriteOutput("img failed") }
+        let buf = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(buf, UTType.jpeg.identifier as CFString, 1, nil) else {
+            throw ConverterError.failedToWriteOutput("dest failed")
+        }
+        CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        return buf as Data
+    }
+
     @Test func capabilityResolverModesAndOutputVerifier() async throws {
         let tempDir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: tempDir) }

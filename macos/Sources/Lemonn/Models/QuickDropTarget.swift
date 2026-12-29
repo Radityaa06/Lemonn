@@ -144,27 +144,64 @@ struct QuickDropTarget: Identifiable, Equatable {
                 return list
 
             case .document:
+                let isPresentation = urls.contains { PresentationEngine.isPresentation($0) }
+                if isPresentation {
+                    return [
+                        QuickDropTarget(
+                            id: "ppt_pdf", title: "PDF", subtitle: "Slide Deck",
+                            systemImage: "doc.richtext", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .pdf },
+                        QuickDropTarget(
+                            id: "ppt_png", title: "PNG Slides", subtitle: "HD Images ZIP",
+                            systemImage: "photo.stack", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .slidesToPNG },
+                        QuickDropTarget(
+                            id: "ppt_docx", title: "DOCX", subtitle: "Word Doc",
+                            systemImage: "doc.text.fill", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .docx },
+                        QuickDropTarget(
+                            id: "ppt_html", title: "HTML", subtitle: "Web Slides",
+                            systemImage: "chevron.left.forwardslash.chevron.right", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .html },
+                        QuickDropTarget(
+                            id: "ppt_txt", title: "TXT", subtitle: "All Text",
+                            systemImage: "text.alignleft", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .txt },
+                        QuickDropTarget(
+                            id: "ppt_notes", title: "Notes", subtitle: "Speaker MD",
+                            systemImage: "note.text", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .speakerNotes },
+                        QuickDropTarget(
+                            id: "ppt_media", title: "Media ZIP", subtitle: "Extract Pics",
+                            systemImage: "photo.on.rectangle.angled", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .extractMedia },
+                        QuickDropTarget(
+                            id: "ppt_rtf", title: "RTF", subtitle: "Rich Text",
+                            systemImage: "doc.plaintext", toolMode: .convert
+                        ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .rtf }
+                    ]
+                }
                 return [
                     QuickDropTarget(
                         id: "doc_pdf", title: "PDF", subtitle: "Print Ready",
                         systemImage: "doc.richtext", toolMode: .convert
-                    ) { opts, _ in opts.documentFormat = .pdf },
+                    ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .pdf },
                     QuickDropTarget(
                         id: "doc_docx", title: "DOCX", subtitle: "Word",
                         systemImage: "doc.text.fill", toolMode: .convert
-                    ) { opts, _ in opts.documentFormat = .docx },
+                    ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .docx },
                     QuickDropTarget(
                         id: "doc_html", title: "HTML", subtitle: "Web Page",
                         systemImage: "chevron.left.forwardslash.chevron.right", toolMode: .convert
-                    ) { opts, _ in opts.documentFormat = .html },
+                    ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .html },
                     QuickDropTarget(
                         id: "doc_rtf", title: "RTF", subtitle: "Rich Text",
                         systemImage: "doc.plaintext", toolMode: .convert
-                    ) { opts, _ in opts.documentFormat = .rtf },
+                    ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .rtf },
                     QuickDropTarget(
                         id: "doc_txt", title: "TXT", subtitle: "Plain Text",
                         systemImage: "text.alignleft", toolMode: .convert
-                    ) { opts, _ in opts.documentFormat = .txt }
+                    ) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .txt }
                 ]
 
             case .video:

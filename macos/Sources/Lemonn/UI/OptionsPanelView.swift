@@ -254,13 +254,21 @@ struct OptionsPanelView: View {
             Label("Document Conversion", systemImage: "doc.text")
                 .font(.headline)
 
-            Picker("Convert To", selection: $appState.options.documentFormat) {
-                ForEach(DocumentOutputFormat.allCases) { fmt in
-                    Text(fmt.rawValue).tag(fmt)
+            Picker("Action", selection: $appState.options.slidesAction) {
+                ForEach(SlidesActionMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
                 }
             }
 
-            Text("Supports TXT, RTF, HTML, DOC, DOCX, ODT, Markdown, PPT & PPTX natively (no LibreOffice needed). LibreOffice unlocks pixel-exact layout for XLSX/KEY/Pages.")
+            if appState.options.slidesAction == .convert {
+                Picker("Convert To", selection: $appState.options.documentFormat) {
+                    ForEach(DocumentOutputFormat.allCases) { fmt in
+                        Text(fmt.rawValue).tag(fmt)
+                    }
+                }
+            }
+
+            Text("Supports TXT, RTF, HTML, DOC, DOCX, ODT, Markdown, PPT & PPTX natively. PPTX power tools include Slides→PNG ZIP, Compress Deck, Extract Media, Speaker Notes & Strip Metadata.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

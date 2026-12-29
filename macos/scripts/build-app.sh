@@ -140,7 +140,7 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
     <key>CFBundleShortVersionString</key>
     <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>6</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Jyothi Raditya C. All rights reserved.</string>
     <key>LSMinimumSystemVersion</key>

@@ -185,8 +185,8 @@ struct CapabilityResolver {
                              quickFallback: QuickDropTarget(id: "fast_png", title: "PNG", subtitle: "Images", systemImage: "photo", toolMode: .convert) { opts, _ in opts.imageFormat = .png }),
                 folderRecipe(category: .pdf, title: "PDF", subtitle: "IMG, TXT, DOCX...", symbol: "doc.richtext",
                              quickFallback: QuickDropTarget(id: "fast_pdf", title: "PDF", subtitle: "To PDF", systemImage: "doc.richtext", toolMode: .convert) { opts, count in opts.imageFormat = .pdf; opts.imageCombineToSinglePDF = count > 1; opts.documentFormat = .pdf }),
-                folderRecipe(category: .document, title: "Docs", subtitle: "PDF, DOCX, HTML...", symbol: "doc.text",
-                             quickFallback: QuickDropTarget(id: "fast_docx", title: "DOCX", subtitle: "Word Doc", systemImage: "doc.text", toolMode: .convert) { opts, _ in opts.documentFormat = .docx }),
+                folderRecipe(category: .document, title: "Docs & PPT", subtitle: "PPTX, PDF, DOCX...", symbol: "doc.text",
+                             quickFallback: QuickDropTarget(id: "fast_docx", title: "DOCX", subtitle: "Word Doc", systemImage: "doc.text", toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .docx }),
                 folderRecipe(category: .video, title: "Video", subtitle: "MP4, MOV, Audio...", symbol: "film",
                              quickFallback: QuickDropTarget(id: "fast_mp4", title: "MP4", subtitle: "H.264", systemImage: "film", toolMode: .convert) { opts, _ in opts.videoFormat = .mp4H264 }),
                 folderRecipe(category: .audio, title: "Audio", subtitle: "M4A, WAV, AIFF...", symbol: "waveform",
@@ -278,7 +278,7 @@ struct CapabilityResolver {
             return [
                 folderRecipe(category: .image, title: "Image Tools", subtitle: "Resize, B&W, KB", symbol: "photo.badge.plus", quickFallback: nil),
                 folderRecipe(category: .pdf, title: "PDF Tools", subtitle: "Compress, Split...", symbol: "doc.viewfinder", quickFallback: nil),
-                folderRecipe(category: .document, title: "Doc Tools", subtitle: "PDF, DOCX, HTML", symbol: "doc.text", quickFallback: nil),
+                folderRecipe(category: .document, title: "Doc / PPT", subtitle: "Slides, PDF, Meta", symbol: "rectangle.on.rectangle.angled", quickFallback: nil),
                 folderRecipe(category: .video, title: "Video Tools", subtitle: "Trim, Speed, Snap", symbol: "scissors", quickFallback: nil),
                 folderRecipe(category: .audio, title: "Audio Tools", subtitle: "Trim, Speed, Clean", symbol: "waveform", quickFallback: nil),
                 folderRecipe(category: .archive, title: "Archive Tools", subtitle: "ZIP, TAR, Extract", symbol: "archivebox", quickFallback: nil),
@@ -298,13 +298,28 @@ struct CapabilityResolver {
         }
 
         if categories == [.document] {
-            items.append(contentsOf: [
-                makeToolRecipe(id: "tool_doc_pdf", title: "To PDF", subtitle: "Print Ready", symbol: "doc.richtext", categories: [.document], toolMode: .convert) { opts, _ in opts.documentFormat = .pdf },
-                makeToolRecipe(id: "tool_doc_docx", title: "To DOCX", subtitle: "Word Doc", symbol: "doc.text.fill", categories: [.document], toolMode: .convert) { opts, _ in opts.documentFormat = .docx },
-                makeToolRecipe(id: "tool_doc_html", title: "To HTML", subtitle: "Web Page", symbol: "chevron.left.forwardslash.chevron.right", categories: [.document], toolMode: .convert) { opts, _ in opts.documentFormat = .html },
-                makeToolRecipe(id: "tool_doc_rtf", title: "To RTF", subtitle: "Rich Text", symbol: "doc.plaintext", categories: [.document], toolMode: .convert) { opts, _ in opts.documentFormat = .rtf },
-                makeToolRecipe(id: "tool_doc_txt", title: "To TXT", subtitle: "Plain Text", symbol: "text.alignleft", categories: [.document], toolMode: .convert) { opts, _ in opts.documentFormat = .txt }
-            ])
+            let isPresentation = urls.isEmpty || urls.contains { PresentationEngine.isPresentation($0) }
+            if isPresentation {
+                items.append(contentsOf: [
+                    makeToolRecipe(id: "tool_ppt_png", title: "Slides PNG", subtitle: "HD Images ZIP", symbol: "photo.stack", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .slidesToPNG },
+                    makeToolRecipe(id: "tool_ppt_compress", title: "Compress", subtitle: "Shrink PPTX", symbol: "arrow.down.right.and.arrow.up.left", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .compressDeck },
+                    makeToolRecipe(id: "tool_ppt_media", title: "Media ZIP", subtitle: "Extract Pics", symbol: "photo.on.rectangle.angled", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .extractMedia },
+                    makeToolRecipe(id: "tool_ppt_notes", title: "Notes MD", subtitle: "Speaker Notes", symbol: "note.text", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .speakerNotes },
+                    makeToolRecipe(id: "tool_ppt_meta", title: "Strip Meta", subtitle: "Clean Author", symbol: "lock.shield.fill", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .stripMetadata },
+                    makeToolRecipe(id: "tool_doc_pdf", title: "To PDF", subtitle: "Print Ready", symbol: "doc.richtext", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .pdf },
+                    makeToolRecipe(id: "tool_doc_docx", title: "To DOCX", subtitle: "Word Doc", symbol: "doc.text.fill", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .docx },
+                    makeToolRecipe(id: "tool_doc_html", title: "To HTML", subtitle: "Web Page", symbol: "chevron.left.forwardslash.chevron.right", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .html },
+                    makeToolRecipe(id: "tool_doc_txt", title: "To TXT", subtitle: "Plain Text", symbol: "text.alignleft", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .txt }
+                ])
+            } else {
+                items.append(contentsOf: [
+                    makeToolRecipe(id: "tool_doc_pdf", title: "To PDF", subtitle: "Print Ready", symbol: "doc.richtext", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .pdf },
+                    makeToolRecipe(id: "tool_doc_docx", title: "To DOCX", subtitle: "Word Doc", symbol: "doc.text.fill", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .docx },
+                    makeToolRecipe(id: "tool_doc_html", title: "To HTML", subtitle: "Web Page", symbol: "chevron.left.forwardslash.chevron.right", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .html },
+                    makeToolRecipe(id: "tool_doc_rtf", title: "To RTF", subtitle: "Rich Text", symbol: "doc.plaintext", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .rtf },
+                    makeToolRecipe(id: "tool_doc_txt", title: "To TXT", subtitle: "Plain Text", symbol: "text.alignleft", categories: [.document], toolMode: .convert) { opts, _ in opts.slidesAction = .convert; opts.documentFormat = .txt }
+                ])
+            }
         }
 
         if categories == [.archive] {

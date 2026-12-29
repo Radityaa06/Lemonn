@@ -69,22 +69,33 @@ struct DocumentEngine {
     ) async throws -> URL {
         let inputExt = inputURL.pathExtension.lowercased()
 
-        // Tier 1: Optional LibreOffice for pixel-exact Office -> PDF when installed
+        // Tier 1: Optional LibreOffice for pixel-exact Office -> PDF when installed & working
         if officeFormats.contains(inputExt) {
             if let soffice = ExternalTools.shared.sofficePath, targetFormat == .pdf {
                 let outDir = outputURL.deletingLastPathComponent()
-                _ = try await ExternalTools.shared.runProcess(
-                    executable: soffice,
-                    arguments: ["--headless", "--convert-to", "pdf", "--outdir", outDir.path, inputURL.path]
-                )
-                let produced = outDir
-                    .appendingPathComponent(inputURL.deletingPathExtension().lastPathComponent)
-                    .appendingPathExtension("pdf")
-                if produced != outputURL && FileManager.default.fileExists(atPath: produced.path) {
-                    try? FileManager.default.removeItem(at: outputURL)
-                    try FileManager.default.moveItem(at: produced, to: outputURL)
+                do {
+                    _ = try await ExternalTools.shared.runProcess(
+                        executable: soffice,
+                        arguments: ["--headless", "--convert-to", "pdf", "--outdir", outDir.path, inputURL.path]
+                    )
+                    let produced = outDir
+                        .appendingPathComponent(inputURL.deletingPathExtension().lastPathComponent)
+                        .appendingPathExtension("pdf")
+                    if produced != outputURL && FileManager.default.fileExists(atPath: produced.path) {
+                        try? FileManager.default.removeItem(at: outputURL)
+                        try FileManager.default.moveItem(at: produced, to: outputURL)
+                    }
+                    if FileManager.default.fileExists(atPath: outputURL.path),
+                       let attrs = try? FileManager.default.attributesOfItem(atPath: outputURL.path),
+                       (attrs[.size] as? Int ?? 0) > 0 {
+                        return outputURL
+                    }
+                } catch {
+                    // Broken or missing LibreOffice app bundle — fall through to built-in pure-Swift engine for ppt/pptx
+                    if inputExt != "pptx" && inputExt != "ppt" {
+                        throw error
+                    }
                 }
-                return outputURL
             }
 
             // Tier 2: Built-in pure-Swift PPTX & legacy PPT engine (works with ZERO external tools!)
@@ -581,7 +592,7 @@ struct DocumentEngine {
     }
 }
 
-private final class SlideXMLParagraphParser: NSObject, XMLParserDelegate {
+final class SlideXMLParagraphParser: NSObject, XMLParserDelegate {
     private let data: Data
     private var paragraphs: [String] = []
     private var inParagraph = false
@@ -628,7 +639,7 @@ private final class SlideXMLParagraphParser: NSObject, XMLParserDelegate {
     }
 }
 
-private final class SlideRelsImageParser: NSObject, XMLParserDelegate {
+final class SlideRelsImageParser: NSObject, XMLParserDelegate {
     private let data: Data
     private var imageTargets: [String] = []
 

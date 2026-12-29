@@ -14,7 +14,7 @@ No subscriptions, no paywalls, no telemetry, no cloud uploads — everything run
   - Combine multiple images into a single multi-page PDF.
 - **PDF & Documents**:
   - **PDF → Images** (`PNG`, `JPEG`, `TIFF` per page), **Merge PDFs**, **Split PDFs** (all pages or page ranges like `1-3, 5`), **Compress PDF**, **Rotate PDF** (`90°`/`180°`/`270°`), **Watermark PDF**, and **Strip PDF Metadata**.
-  - **Document Conversion**: `TXT`, `RTF`, `HTML`, `DOC`, `DOCX`, `ODT`, `Markdown`, `PPT`, `PPTX`, and `PDF` (built-in pure-Swift slide parser + `textutil` + headless `WKWebView` PDF rendering; zero LibreOffice required).
+  - **Document & Slides Suite**: `TXT`, `RTF`, `HTML`, `DOC`, `DOCX`, `ODT`, `Markdown`, `PPT`, `PPTX`, and `PDF` (built-in pure-Swift slide parser + `textutil` + headless `WKWebView` PDF rendering; zero LibreOffice required) plus **Slides → HD PNG ZIP**, **Compress PPTX Deck**, **Extract Embedded Media**, **Speaker Notes → MD**, and **Strip Deck Metadata**.
 - **Video & Audio**:
   - Convert video to `MP4 (H.264 / HEVC)`, `MOV`, `M4V`, or extract audio (`M4A`, `WAV`, `AIFF`).
   - Trim start/end timestamps, adjust playback speed (`0.25x`–`4.0x`), and capture video frame snapshots (`PNG`/`JPEG`).
