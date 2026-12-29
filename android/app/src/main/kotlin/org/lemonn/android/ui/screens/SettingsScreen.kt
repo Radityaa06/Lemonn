@@ -66,6 +66,7 @@ import org.lemonn.android.ui.theme.LemonYellow
 @Composable
 fun SettingsScreen(
     settings: LemonnSettings,
+    versionLabel: String = "v1.0.3",
     updateStatus: String,
     allFilesAllowed: Boolean = true,
     presetsCount: Int = 0,
@@ -119,7 +120,7 @@ fun SettingsScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = "v1.0",
+                    text = versionLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = LemonYellow,
                 )

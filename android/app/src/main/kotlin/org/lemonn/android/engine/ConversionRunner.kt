@@ -238,7 +238,26 @@ object ConversionRunner {
                     SliceAction.IMAGE_REMOVE_BG -> VisionEngine.removeBackgroundPng(context, primary.uri, outStream)
                     SliceAction.IMAGE_COMPRESS_200KB -> ImageEngine.compressToMaxBytes(context, primary.uri, targetBytesEffective.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), outStream)
                     SliceAction.STRIP_METADATA -> MetadataEngine.stripImageMetadata(context, primary.uri, primary.displayName, outStream)
-                    else -> error("handled above: $action")
+                    SliceAction.PDF_TO_PNG,
+                    SliceAction.PDF_TO_JPG,
+                    SliceAction.PDF_TO_WEBP,
+                    SliceAction.PDF_MANAGE_PAGES,
+                    SliceAction.VIDEO_TRIM_CUSTOM,
+                    SliceAction.SHA256,
+                    SliceAction.READ_QR,
+                    SliceAction.OCR_TEXT,
+                    SliceAction.PDF_OCR_TEXT,
+                    SliceAction.COPY_BASE64,
+                    SliceAction.COPY_NAME,
+                    SliceAction.FILE_INFO,
+                    SliceAction.DOC_COPY_TEXT,
+                    SliceAction.DOC_STATS,
+                    SliceAction.ZIP_LIST,
+                    SliceAction.ZIP_AUDIT,
+                    SliceAction.TAR_LIST,
+                    SliceAction.ZIP_EXTRACT,
+                    SliceAction.DIRECT_SHARE,
+                    SliceAction.DIRECT_OPEN -> error("handled above: $action")
                 }
             }
             target.finalize()

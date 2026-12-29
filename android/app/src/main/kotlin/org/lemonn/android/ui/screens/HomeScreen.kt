@@ -143,6 +143,7 @@ fun HomeScreen(
     )
 
     val subtitleText = when {
+        batchProgress != null -> "Batch converting ${batchProgress.current} of ${batchProgress.total}…"
         isWorking -> "Working on your file locally..."
         isDragging && hoveredSlice != null && hoveredSlice!!.enabled -> "Release to run: ${hoveredSlice!!.label}"
         isDragging -> "Drag onto any slice of the Circle ↑"

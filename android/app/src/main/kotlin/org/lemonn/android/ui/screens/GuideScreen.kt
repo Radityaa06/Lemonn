@@ -66,13 +66,17 @@ object GuideCatalog {
         GuideEntry("Tools", "Text / Stats / Clean / Sort / Dedup / UPPER", "Extract text, count words/read time, clean spaces, sort A–Z, remove duplicate lines, or uppercase."),
         GuideEntry("Tools", "List ZIP / Audit ZIP / List TAR", "Inspect archive contents and scan ZIPs for path traversal or zip-bomb ratios."),
 
-        // Actions
+        // Actions & workflow tips
         GuideEntry("Actions", "SHA-256", "Generates a unique fingerprint to verify a file was not modified."),
         GuideEntry("Actions", "Info", "Shows file type, size, dimensions, page count, duration, and hash preview."),
         GuideEntry("Actions", "Name", "Copies the exact file name to your clipboard."),
         GuideEntry("Actions", "Base64", "Encodes small files (up to 512 KB) into text-safe format for developers."),
         GuideEntry("Actions", "Share", "Opens Android's share sheet to send the file to another app."),
         GuideEntry("Actions", "Open", "Opens the file in another installed app that supports its format."),
+        GuideEntry("Actions", "Drag-to-slice & Batch", "Drag your picked file chip up onto any slice. Multi-file picks run in a batch with one progress bar and Cancel."),
+        GuideEntry("Actions", "Saved presets", "Save custom actions (like JPG ≤200KB) to appear first as one-tap pills in Android's Share menu."),
+        GuideEntry("Actions", "History Select & Repeat", "Share or delete single items, tap Select for multi-share/multi-delete, or open a file to repeat its conversion."),
+        GuideEntry("Actions", "GitHub APK updates", "Checks GitHub Releases for newer signed APKs and displays the CGI Lemon updater screen while downloading or installing."),
     )
 
     val sections: List<String> = listOf("Convert", "Tools", "Actions")

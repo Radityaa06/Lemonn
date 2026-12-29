@@ -852,6 +852,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
             entry<SettingsKey> {
                 SettingsScreen(
                     settings = settings,
+                    versionLabel = "v$currentVersion",
                     updateStatus = UpdateManager.statusLabel(updateState, currentVersion),
                     onUpdateClick = {
                         updateOverlayDismissed = false
