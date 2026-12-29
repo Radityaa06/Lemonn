@@ -314,6 +314,14 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
     }
 
+    fun deleteHistoryEntries(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val updated = _history.value.filterNot { it.id in ids }
+        _history.value = updated
+        store.saveHistory(updated)
+        LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
+    }
+
     fun clearHistory() {
         _history.value = emptyList()
         store.clearHistory()

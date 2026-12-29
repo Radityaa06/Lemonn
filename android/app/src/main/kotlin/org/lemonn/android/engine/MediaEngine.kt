@@ -3,6 +3,9 @@
 package org.lemonn.android.engine
 
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
@@ -21,6 +24,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -31,12 +37,16 @@ enum class AndroidMediaTarget(
     val removeVideo: Boolean = false,
     val removeAudio: Boolean = false,
     val maxHeight: Int? = null,
+    val clipEndMs: Long? = null,
 ) {
     MP4_H264("mp4", "video/mp4", "MP4"),
+    MP4_480P("mp4", "video/mp4", "480p MP4", maxHeight = 480),
     MP4_720P("mp4", "video/mp4", "720p MP4", maxHeight = 720),
     MP4_1080P("mp4", "video/mp4", "1080p MP4", maxHeight = 1080),
+    MP4_TRIM_15S("mp4", "video/mp4", "15s Clip MP4", clipEndMs = 15_000L),
     MP4_MUTED("mp4", "video/mp4", "Muted MP4", removeAudio = true),
     M4A_AAC("m4a", "audio/mp4", "M4A", removeVideo = true),
+    M4A_TRIM_30S("m4a", "audio/mp4", "30s Clip M4A", removeVideo = true, clipEndMs = 30_000L),
 }
 
 object MediaEngine {
@@ -61,7 +71,20 @@ object MediaEngine {
                     } else {
                         emptyList()
                     }
-                    val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(inputUri))
+                    val mediaItem = MediaItem.Builder()
+                        .setUri(inputUri)
+                        .apply {
+                            if (target.clipEndMs != null) {
+                                setClippingConfiguration(
+                                    MediaItem.ClippingConfiguration.Builder()
+                                        .setStartPositionMs(0L)
+                                        .setEndPositionMs(target.clipEndMs)
+                                        .build(),
+                                )
+                            }
+                        }
+                        .build()
+                    val editedItem = EditedMediaItem.Builder(mediaItem)
                         .setRemoveVideo(target.removeVideo)
                         .setRemoveAudio(target.removeAudio)
                         .apply {
@@ -136,5 +159,159 @@ object MediaEngine {
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    /**
+     * Decodes an audio track (from audio or video files) into uncompressed 16-bit PCM WAV
+     * using Android's built-in MediaExtractor + MediaCodec — 100% offline, zero FFmpeg.
+     */
+    fun convertToWav(
+        context: Context,
+        inputUri: Uri,
+        outputStream: OutputStream,
+    ) {
+        val tempWav = File(context.cacheDir, "lemonn_wav_${System.nanoTime()}.wav")
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(context, inputUri, null)
+            var audioTrackIndex = -1
+            var inputFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    audioTrackIndex = i
+                    inputFormat = fmt
+                    break
+                }
+            }
+            if (audioTrackIndex < 0 || inputFormat == null) {
+                throw IllegalStateException("No audio track found in this file.")
+            }
+            extractor.selectTrack(audioTrackIndex)
+            val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!
+            var sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(inputFormat, null, null, 0)
+            codec.start()
+
+            RandomAccessFile(tempWav, "rw").use { raf ->
+                // Write placeholder 44-byte WAV header; patched after PCM length is known.
+                raf.write(ByteArray(44))
+                val info = MediaCodec.BufferInfo()
+                var totalPcmBytes = 0L
+                var inputDone = false
+                var outputDone = false
+                val maxPcmBytes = 250L * 1024L * 1024L // safety cap (~24 min stereo 44.1kHz)
+
+                while (!outputDone) {
+                    if (!inputDone) {
+                        val inIdx = codec.dequeueInputBuffer(10_000L)
+                        if (inIdx >= 0) {
+                            val inBuf = codec.getInputBuffer(inIdx)
+                            if (inBuf != null) {
+                                val sampleSize = extractor.readSampleData(inBuf, 0)
+                                if (sampleSize < 0) {
+                                    codec.queueInputBuffer(
+                                        inIdx,
+                                        0,
+                                        0,
+                                        0L,
+                                        MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                                    )
+                                    inputDone = true
+                                } else {
+                                    codec.queueInputBuffer(
+                                        inIdx,
+                                        0,
+                                        sampleSize,
+                                        extractor.sampleTime,
+                                        0,
+                                    )
+                                    extractor.advance()
+                                }
+                            }
+                        }
+                    }
+
+                    val outIdx = codec.dequeueOutputBuffer(info, 10_000L)
+                    when {
+                        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val outFmt = codec.outputFormat
+                            if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            }
+                            if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            }
+                        }
+                        outIdx >= 0 -> {
+                            val outBuf = codec.getOutputBuffer(outIdx)
+                            if (outBuf != null && info.size > 0) {
+                                val chunk = ByteArray(info.size)
+                                outBuf.position(info.offset)
+                                outBuf.limit(info.offset + info.size)
+                                outBuf.get(chunk)
+                                raf.write(chunk)
+                                totalPcmBytes += chunk.size
+                                if (totalPcmBytes >= maxPcmBytes) {
+                                    throw IllegalStateException("Audio is too long for uncompressed WAV export.")
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                outputDone = true
+                            }
+                        }
+                    }
+                }
+
+                if (totalPcmBytes <= 0L) {
+                    throw IllegalStateException("Decoded audio was empty.")
+                }
+
+                raf.seek(0L)
+                raf.write(buildWavHeader(totalPcmBytes, sampleRate, channels, bitsPerSample = 16))
+            }
+
+            tempWav.inputStream().use { input ->
+                input.copyTo(outputStream, bufferSize = 64 * 1024)
+            }
+            outputStream.flush()
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+            tempWav.delete()
+        }
+    }
+
+    internal fun buildWavHeader(
+        pcmDataSize: Long,
+        sampleRate: Int,
+        channels: Int,
+        bitsPerSample: Int,
+    ): ByteArray {
+        val byteRate = sampleRate.toLong() * channels * (bitsPerSample / 8)
+        val blockAlign = (channels * (bitsPerSample / 8)).toShort()
+        val riffChunkSize = (36L + pcmDataSize).toInt()
+        val buf = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("RIFF".toByteArray(Charsets.US_ASCII))
+        buf.putInt(riffChunkSize)
+        buf.put("WAVE".toByteArray(Charsets.US_ASCII))
+        buf.put("fmt ".toByteArray(Charsets.US_ASCII))
+        buf.putInt(16) // PCM chunk size
+        buf.putShort(1) // PCM format
+        buf.putShort(channels.toShort())
+        buf.putInt(sampleRate)
+        buf.putInt(byteRate.toInt())
+        buf.putShort(blockAlign)
+        buf.putShort(bitsPerSample.toShort())
+        buf.put("data".toByteArray(Charsets.US_ASCII))
+        buf.putInt(pcmDataSize.toInt())
+        return buf.array()
     }
 }

@@ -189,6 +189,34 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         context.startActivity(Intent.createChooser(intent, "Share $name"))
     }
 
+    fun shareHistoryEntries(entries: List<org.lemonn.android.model.HistoryEntry>) {
+        val valid = entries.mapNotNull { entry ->
+            val raw = entry.outputUriString ?: return@mapNotNull null
+            runCatching { Uri.parse(raw) to (entry.outputMimeType ?: "*/*") }.getOrNull()
+        }
+        if (valid.isEmpty()) {
+            Toast.makeText(context, "Selected items have no shareable files.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (valid.size == 1) {
+            val (uri, mime) = valid.first()
+            shareUri(uri, mime, entries.first().outputName)
+            return
+        }
+        val uris = ArrayList<Uri>(valid.map { it.first })
+        val commonMime = valid.map { it.second }.distinct().singleOrNull()
+            ?: run {
+                val topLevels = valid.map { it.second.substringBefore('/') }.distinct()
+                if (topLevels.size == 1 && topLevels.first() != "*") "${topLevels.first()}/*" else "*/*"
+            }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = commonMime
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${uris.size} files"))
+    }
+
     fun openUri(uri: Uri, mime: String) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
@@ -697,6 +725,8 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         showSingleOutcome(ResultKey)
                     },
                     onDeleteEntry = vm::deleteHistoryEntry,
+                    onDeleteEntries = vm::deleteHistoryEntries,
+                    onShareEntries = ::shareHistoryEntries,
                     onClearHistory = vm::clearHistory,
                     onTourAnchor = recordAnchor,
                     onSelectTab = ::navigateToTab,

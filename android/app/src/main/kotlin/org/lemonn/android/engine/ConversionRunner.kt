@@ -60,7 +60,11 @@ object ConversionRunner {
             SliceAction.OCR_TEXT,
             SliceAction.COPY_BASE64,
             SliceAction.COPY_NAME,
-            SliceAction.FILE_INFO -> return@withContext runTextAction(context, primary, action)
+            SliceAction.FILE_INFO,
+            SliceAction.DOC_COPY_TEXT,
+            SliceAction.DOC_STATS,
+            SliceAction.ZIP_LIST -> return@withContext runTextAction(context, primary, action)
+            SliceAction.ZIP_EXTRACT -> return@withContext runZipExtract(context, primary, settings)
             SliceAction.DIRECT_SHARE, SliceAction.DIRECT_OPEN -> return@withContext ConversionOutcome(
                 ResultInfo(
                     outputName = primary.displayName,
@@ -92,18 +96,26 @@ object ConversionRunner {
                 if (files.size > 1) "${files.size} images → PDF" else "$srcExt → PDF",
             )
             SliceAction.DOC_TO_PDF -> Triple("$stem.pdf", "application/pdf", "$srcExt → PDF")
+            SliceAction.DOC_TO_TXT -> Triple("${stem}_clean.txt", "text/plain", "$srcExt → TXT")
+            SliceAction.DOC_TO_HTML -> Triple("$stem.html", "text/html", "$srcExt → HTML")
             SliceAction.PDF_TO_GRAY_PDF -> Triple("${stem}_gray.pdf", "application/pdf", "Grayscale PDF")
+            SliceAction.PDF_COMPRESS -> Triple("${stem}_compressed.pdf", "application/pdf", "Compressed PDF")
+            SliceAction.PDF_ROTATE_90 -> Triple("${stem}_rotated.pdf", "application/pdf", "Rotated PDF 90°")
             SliceAction.TO_ZIP -> Triple(
                 if (files.size > 1) "lemonn_archive.zip" else "$stem.zip",
                 "application/zip",
                 "Compressed",
             )
             SliceAction.TO_MP4 -> Triple("${stem}_converted.mp4", AndroidMediaTarget.MP4_H264.mimeType, "$srcExt → MP4")
+            SliceAction.TO_MP4_480P -> Triple("${stem}_480p.mp4", AndroidMediaTarget.MP4_480P.mimeType, "$srcExt → 480p")
             SliceAction.TO_MP4_720P -> Triple("${stem}_720p.mp4", AndroidMediaTarget.MP4_720P.mimeType, "$srcExt → 720p")
             SliceAction.TO_MP4_1080P -> Triple("${stem}_1080p.mp4", AndroidMediaTarget.MP4_1080P.mimeType, "$srcExt → 1080p")
+            SliceAction.VIDEO_TRIM_15S -> Triple("${stem}_15s.mp4", AndroidMediaTarget.MP4_TRIM_15S.mimeType, "Trimmed 15s")
             SliceAction.VIDEO_MUTE -> Triple("${stem}_muted.mp4", AndroidMediaTarget.MP4_MUTED.mimeType, "Audio removed")
             SliceAction.VIDEO_SNAPSHOT -> Triple("${stem}_frame.png", "image/png", "Video frame PNG")
             SliceAction.TO_M4A -> Triple("$stem.m4a", AndroidMediaTarget.M4A_AAC.mimeType, "$srcExt → M4A")
+            SliceAction.AUDIO_TRIM_30S -> Triple("${stem}_30s.m4a", AndroidMediaTarget.M4A_TRIM_30S.mimeType, "Trimmed 30s")
+            SliceAction.TO_WAV -> Triple("$stem.wav", "audio/wav", "$srcExt → WAV")
             SliceAction.IMAGE_GRAYSCALE -> Triple("${stem}_gray.png", "image/png", "Grayscale")
             SliceAction.IMAGE_ROTATE_90 -> Triple("${stem}_rotated.png", "image/png", "Rotated 90°")
             SliceAction.IMAGE_COMPRESS_200KB -> Triple("${stem}_200kb.jpg", "image/jpeg", "Compressed ≤200KB")
@@ -122,6 +134,10 @@ object ConversionRunner {
             SliceAction.COPY_BASE64,
             SliceAction.COPY_NAME,
             SliceAction.FILE_INFO,
+            SliceAction.DOC_COPY_TEXT,
+            SliceAction.DOC_STATS,
+            SliceAction.ZIP_LIST,
+            SliceAction.ZIP_EXTRACT,
             SliceAction.DIRECT_SHARE,
             SliceAction.DIRECT_OPEN -> error("handled above: $action")
         }
@@ -137,14 +153,22 @@ object ConversionRunner {
                     SliceAction.TO_WEBP -> ImageEngine.convertImage(context, primary.uri, AndroidImageFormat.WEBP, outStream)
                     SliceAction.TO_PDF -> ImageEngine.imagesToPdf(context, files.map { it.uri }, outStream)
                     SliceAction.DOC_TO_PDF -> PdfEngine.textToPdf(context, primary.uri, outStream)
+                    SliceAction.DOC_TO_TXT -> DocumentEngine.toPlainTextFile(context, primary.uri, primary.displayName, outStream)
+                    SliceAction.DOC_TO_HTML -> DocumentEngine.toHtmlFile(context, primary.uri, primary.displayName, outStream)
                     SliceAction.PDF_TO_GRAY_PDF -> PdfEngine.toGrayscalePdf(context, primary.uri, outStream)
+                    SliceAction.PDF_COMPRESS -> PdfEngine.compressPdf(context, primary.uri, outStream)
+                    SliceAction.PDF_ROTATE_90 -> PdfEngine.rotate90Pdf(context, primary.uri, outStream)
                     SliceAction.TO_ZIP -> ArchiveEngine.compressToZip(context, files, outStream)
                     SliceAction.TO_MP4 -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_H264, outStream)
+                    SliceAction.TO_MP4_480P -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_480P, outStream)
                     SliceAction.TO_MP4_720P -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_720P, outStream)
                     SliceAction.TO_MP4_1080P -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_1080P, outStream)
+                    SliceAction.VIDEO_TRIM_15S -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_TRIM_15S, outStream)
                     SliceAction.VIDEO_MUTE -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.MP4_MUTED, outStream)
                     SliceAction.VIDEO_SNAPSHOT -> MediaEngine.extractSnapshot(context, primary.uri, outStream)
                     SliceAction.TO_M4A -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.M4A_AAC, outStream)
+                    SliceAction.AUDIO_TRIM_30S -> MediaEngine.transcode(context, primary.uri, AndroidMediaTarget.M4A_TRIM_30S, outStream)
+                    SliceAction.TO_WAV -> MediaEngine.convertToWav(context, primary.uri, outStream)
                     SliceAction.IMAGE_GRAYSCALE -> ImageEngine.toGrayscale(context, primary.uri, outStream)
                     SliceAction.IMAGE_ROTATE_90 -> ImageEngine.rotate90(context, primary.uri, outStream)
                     SliceAction.IMAGE_COMPRESS_200KB -> ImageEngine.compressToMaxBytes(context, primary.uri, 200 * 1024, outStream)
@@ -155,6 +179,10 @@ object ConversionRunner {
                     SliceAction.COPY_BASE64,
                     SliceAction.COPY_NAME,
                     SliceAction.FILE_INFO,
+                    SliceAction.DOC_COPY_TEXT,
+                    SliceAction.DOC_STATS,
+                    SliceAction.ZIP_LIST,
+                    SliceAction.ZIP_EXTRACT,
                     SliceAction.DIRECT_SHARE,
                     SliceAction.DIRECT_OPEN -> error("handled above: $action")
                 }
@@ -275,6 +303,55 @@ object ConversionRunner {
         }
     }
 
+    private fun runZipExtract(
+        context: Context,
+        primary: PickedFileInfo,
+        settings: LemonnSettings,
+    ): ConversionOutcome = try {
+        val summary = ArchiveEngine.extractZipSafely(context, primary.uri, settings)
+        val report = buildString {
+            appendLine("Extracted ${summary.extractedCount} file(s) (${formatFileSize(summary.totalBytes)})")
+            appendLine("Saved to: ${summary.folderLabel}")
+            appendLine()
+            summary.namesPreview.forEach { appendLine("• $it") }
+            if (summary.extractedCount > summary.namesPreview.size) {
+                appendLine("…and ${summary.extractedCount - summary.namesPreview.size} more")
+            }
+        }.trim()
+        ConversionOutcome(
+            result = ResultInfo(
+                outputName = primary.displayName,
+                outputSizeBytes = summary.totalBytes,
+                savedLocation = summary.folderLabel,
+                checkPassed = true,
+                checkLabel = "Extracted (${summary.extractedCount} files)",
+                textPayload = report,
+                textPayloadLabel = "Unzipped files",
+            ),
+            historyEntry = HistoryEntry(
+                id = UUID.randomUUID().toString(),
+                outputName = primary.displayName,
+                summary = "Unzipped ${summary.extractedCount} files",
+                timestampMillis = System.currentTimeMillis(),
+                sizeBytes = summary.totalBytes,
+                checkPassed = true,
+                savedLocation = summary.folderLabel,
+            ),
+        )
+    } catch (t: Throwable) {
+        ConversionOutcome(
+            result = ResultInfo(
+                outputName = primary.displayName,
+                outputSizeBytes = 0L,
+                savedLocation = settings.outputFolderLabel,
+                checkPassed = false,
+                checkLabel = "Failed",
+                errorMessage = t.message ?: "Could not extract ZIP archive.",
+            ),
+            historyEntry = null,
+        )
+    }
+
     private fun runTextAction(
         context: Context,
         primary: PickedFileInfo,
@@ -377,6 +454,32 @@ object ConversionRunner {
                 label = "OCR Text"
                 payload = text
                 summary = "Text extracted"
+            }
+            SliceAction.DOC_COPY_TEXT -> {
+                val cleaned = DocumentEngine.toPlainTextString(
+                    DocumentEngine.readTextSafely(context, primary.uri),
+                    primary.displayName,
+                )
+                if (cleaned.isEmpty()) {
+                    return ConversionOutcome(
+                        ResultInfo(primary.displayName, 0L, "On-device", false, "Empty", errorMessage = "No readable text found in this file."),
+                        null,
+                    )
+                }
+                label = "Extracted text"
+                payload = cleaned
+                summary = "Text extracted"
+            }
+            SliceAction.DOC_STATS -> {
+                val raw = DocumentEngine.readTextSafely(context, primary.uri)
+                label = "Document stats"
+                payload = DocumentEngine.computeStats(raw)
+                summary = "Text stats"
+            }
+            SliceAction.ZIP_LIST -> {
+                label = "ZIP contents"
+                payload = ArchiveEngine.listZipContents(context, primary.uri)
+                summary = "ZIP inspected"
             }
             else -> error("unexpected action: $action")
         }

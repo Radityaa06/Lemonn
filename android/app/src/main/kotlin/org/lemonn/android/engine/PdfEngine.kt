@@ -190,4 +190,102 @@ object PdfEngine {
             pdf.close()
         }
     }
+
+    /** Re-renders PDF pages as compact JPEGs inside a smaller PDF for portal/chat uploads. */
+    fun compressPdf(
+        context: Context,
+        inputUri: Uri,
+        outputStream: OutputStream,
+    ) {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val count = renderer.pageCount
+                if (count <= 0) throw IllegalStateException("PDF has 0 pages.")
+                val outPdf = PdfDocument()
+                try {
+                    for (i in 0 until count) {
+                        val page = renderer.openPage(i)
+                        val origW = page.width
+                        val origH = page.height
+                        val scale = 1.25f
+                        val w = (origW * scale).toInt().coerceIn(1, 1400)
+                        val h = (origH * scale).toInt().coerceIn(1, 1900)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        var jpegBmp: Bitmap? = null
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val baos = java.io.ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 58, baos)
+                            val compressed = baos.toByteArray()
+                            jpegBmp = android.graphics.BitmapFactory.decodeByteArray(compressed, 0, compressed.size) ?: bmp
+                            val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
+                            val outPage = outPdf.startPage(info)
+                            val dst = android.graphics.Rect(0, 0, origW, origH)
+                            outPage.canvas.drawBitmap(jpegBmp, null, dst, null)
+                            outPdf.finishPage(outPage)
+                        } finally {
+                            if (jpegBmp !== null && jpegBmp !== bmp) jpegBmp.recycle()
+                            bmp.recycle()
+                        }
+                    }
+                    outPdf.writeTo(outputStream)
+                    outputStream.flush()
+                } finally {
+                    outPdf.close()
+                }
+            }
+        }
+    }
+
+    /** Rotates every page of a PDF 90° clockwise into a new PDF. */
+    fun rotate90Pdf(
+        context: Context,
+        inputUri: Uri,
+        outputStream: OutputStream,
+    ) {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val count = renderer.pageCount
+                if (count <= 0) throw IllegalStateException("PDF has 0 pages.")
+                val outPdf = PdfDocument()
+                try {
+                    for (i in 0 until count) {
+                        val page = renderer.openPage(i)
+                        val origW = page.width
+                        val origH = page.height
+                        val scale = 1.6f
+                        val w = (origW * scale).toInt().coerceIn(1, 2000)
+                        val h = (origH * scale).toInt().coerceIn(1, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        var rotated: Bitmap? = null
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+                            val info = PdfDocument.PageInfo.Builder(origH, origW, i + 1).create()
+                            val outPage = outPdf.startPage(info)
+                            val dst = android.graphics.Rect(0, 0, origH, origW)
+                            outPage.canvas.drawBitmap(rotated, null, dst, null)
+                            outPdf.finishPage(outPage)
+                        } finally {
+                            if (rotated !== null && rotated !== bmp) rotated.recycle()
+                            bmp.recycle()
+                        }
+                    }
+                    outPdf.writeTo(outputStream)
+                    outputStream.flush()
+                } finally {
+                    outPdf.close()
+                }
+            }
+        }
+    }
 }

@@ -9,9 +9,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,10 +45,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.HistoryEntry
 import org.lemonn.android.model.formatFileSize
@@ -52,12 +71,15 @@ import org.lemonn.android.ui.components.LemonnInfoCard
 import org.lemonn.android.ui.components.TourTarget
 import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
+import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val DeleteIconTint = Color(0xFFB42318)
 
 private fun formatHistoryTimestamp(millis: Long): String {
     if (millis <= 0L) return ""
@@ -71,6 +93,8 @@ fun HistoryScreen(
     entries: List<HistoryEntry>,
     onEntryClick: (HistoryEntry) -> Unit,
     onDeleteEntry: (String) -> Unit,
+    onDeleteEntries: (Set<String>) -> Unit = { ids -> ids.forEach(onDeleteEntry) },
+    onShareEntries: (List<HistoryEntry>) -> Unit = {},
     onClearHistory: () -> Unit,
     onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
@@ -78,7 +102,17 @@ fun HistoryScreen(
     var visible by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var selectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) { visible = true }
+
+    // Drop any IDs that no longer exist if entries change externally.
+    LaunchedEffect(entries) {
+        val validIds = entries.map { it.id }.toSet()
+        selectedIds = selectedIds.intersect(validIds)
+        if (entries.isEmpty()) selectMode = false
+    }
 
     val filtered = remember(entries, query) {
         val q = query.trim().lowercase()
@@ -88,6 +122,13 @@ fun HistoryScreen(
                 it.summary.lowercase().contains(q) ||
                 it.savedLocation.lowercase().contains(q)
         }
+    }
+
+    val selectedEntries = remember(entries, selectedIds) {
+        entries.filter { it.id in selectedIds }
+    }
+    val shareableSelected = remember(selectedEntries) {
+        selectedEntries.filter { !it.outputUriString.isNullOrBlank() }
     }
 
     if (confirmClear) {
@@ -114,6 +155,8 @@ fun HistoryScreen(
                     onClick = {
                         confirmClear = false
                         query = ""
+                        selectMode = false
+                        selectedIds = emptySet()
                         onClearHistory()
                     },
                     shape = RoundedCornerShape(999.dp),
@@ -129,6 +172,55 @@ fun HistoryScreen(
             dismissButton = {
                 TextButton(
                     onClick = { confirmClear = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteSelected) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            containerColor = LemonCream,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Delete ${selectedIds.size} item(s)?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = LemonInk,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes the selected entries from History. Your converted files remain saved on your phone.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LemonInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteSelected = false
+                        val toDelete = selectedIds
+                        selectedIds = emptySet()
+                        selectMode = false
+                        onDeleteEntries(toDelete)
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DeleteIconTint,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(text = "Delete", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDeleteSelected = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
@@ -155,20 +247,78 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "History",
+                    text = if (selectMode) "${selectedIds.size} selected" else "History",
                     style = MaterialTheme.typography.headlineLarge,
                     color = LemonInk,
                 )
                 if (entries.isNotEmpty()) {
-                    TextButton(
-                        onClick = { confirmClear = true },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            text = "Clear",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = LemonInk,
-                        )
+                    if (selectMode) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val allFilteredSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds }
+                            TextButton(
+                                onClick = {
+                                    LemonnSound.play(SoundCue.BUTTON_TAP, HapticCue.LIGHT_TICK)
+                                    selectedIds = if (allFilteredSelected) {
+                                        selectedIds - filtered.map { it.id }.toSet()
+                                    } else {
+                                        selectedIds + filtered.map { it.id }.toSet()
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = if (allFilteredSelected) "None" else "All",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LemonInk,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    selectMode = false
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Done",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = LemonInk,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    LemonnSound.play(SoundCue.BUTTON_TAP, HapticCue.LIGHT_TICK)
+                                    selectMode = true
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Select",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = LemonInk,
+                                )
+                            }
+                            TextButton(
+                                onClick = { confirmClear = true },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LemonInk,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -226,6 +376,7 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(filtered, key = { it.id }) { entry ->
+                        val isSelected = entry.id in selectedIds
                         val meta = buildList {
                             add(entry.summary)
                             if (entry.sizeBytes > 0L) add(formatFileSize(entry.sizeBytes))
@@ -238,11 +389,34 @@ fun HistoryScreen(
                                 .fillMaxWidth()
                                 .animateItem()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(LemonCream)
-                                .clickable { onEntryClick(entry) }
-                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                .background(
+                                    if (selectMode && isSelected) LemonGreen.copy(alpha = 0.25f) else LemonCream,
+                                )
+                                .border(
+                                    width = if (selectMode && isSelected) 2.dp else 0.dp,
+                                    color = if (selectMode && isSelected) LemonInk else Color.Transparent,
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    if (selectMode) {
+                                        LemonnSound.play(SoundCue.BUTTON_TAP, HapticCue.LIGHT_TICK)
+                                        selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                    } else {
+                                        onEntryClick(entry)
+                                    }
+                                }
+                                .padding(
+                                    start = if (selectMode) 12.dp else 16.dp,
+                                    end = if (selectMode) 16.dp else 4.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (selectMode) {
+                                SelectCircleIndicator(selected = isSelected)
+                            }
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -262,15 +436,22 @@ fun HistoryScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            TextButton(
-                                onClick = { onDeleteEntry(entry.id) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(
-                                    text = "✕",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = LemonInkMuted,
-                                )
+                            if (!selectMode) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable(role = Role.Button) { onDeleteEntry(entry.id) }
+                                        .semantics {
+                                            contentDescription = "Delete ${entry.outputName} from history"
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    TrashIcon(
+                                        tint = DeleteIconTint,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -278,9 +459,146 @@ fun HistoryScreen(
             }
         }
 
+        AnimatedVisibility(
+            visible = selectMode,
+            enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(120)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = {
+                        onShareEntries(shareableSelected)
+                        selectMode = false
+                        selectedIds = emptySet()
+                    },
+                    enabled = shareableSelected.isNotEmpty(),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = LemonInk,
+                        contentColor = LemonCream,
+                        disabledContainerColor = LemonInk.copy(alpha = 0.25f),
+                        disabledContentColor = LemonInk.copy(alpha = 0.55f),
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                ) {
+                    Text(
+                        text = if (shareableSelected.isEmpty()) "Share" else "Share (${shareableSelected.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+
+                Button(
+                    onClick = { confirmDeleteSelected = true },
+                    enabled = selectedIds.isNotEmpty(),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DeleteIconTint,
+                        contentColor = Color.White,
+                        disabledContainerColor = LemonCream.copy(alpha = 0.65f),
+                        disabledContentColor = LemonInkMuted,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                ) {
+                    Text(
+                        text = if (selectedIds.isEmpty()) "Delete" else "Delete (${selectedIds.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+
         BottomPillNav(
             activeTab = BottomTab.HISTORY,
             onSelectTab = onSelectTab,
+        )
+    }
+}
+
+@Composable
+private fun SelectCircleIndicator(selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(if (selected) LemonGreen else LemonCream)
+            .border(2.dp, LemonInk, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Canvas(modifier = Modifier.size(14.dp)) {
+                val p = Path().apply {
+                    moveTo(size.width * 0.16f, size.height * 0.52f)
+                    lineTo(size.width * 0.42f, size.height * 0.78f)
+                    lineTo(size.width * 0.84f, size.height * 0.24f)
+                }
+                drawPath(
+                    path = p,
+                    color = LemonInk,
+                    style = Stroke(
+                        width = size.width * 0.18f,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrashIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.095f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Top handle
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.36f, h * 0.16f),
+            end = Offset(w * 0.64f, h * 0.16f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        // Lid bar
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.16f, h * 0.27f),
+            end = Offset(w * 0.84f, h * 0.27f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        // Can body
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.24f, h * 0.27f),
+            size = Size(w * 0.52f, h * 0.59f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+            style = stroke,
+        )
+        // Inner vertical lines
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.42f, h * 0.44f),
+            end = Offset(w * 0.42f, h * 0.72f),
+            strokeWidth = stroke.width * 0.85f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.58f, h * 0.44f),
+            end = Offset(w * 0.58f, h * 0.72f),
+            strokeWidth = stroke.width * 0.85f,
+            cap = StrokeCap.Round,
         )
     }
 }
