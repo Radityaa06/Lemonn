@@ -28,6 +28,8 @@ enum class AndroidImageFormat(
     PNG("png", "image/png", "PNG", false),
     JPG("jpg", "image/jpeg", "JPG", true),
     WEBP("webp", "image/webp", "WebP", false),
+    WEBP_LOSSLESS("webp", "image/webp", "WebP HQ", false),
+    BMP("bmp", "image/bmp", "BMP", true),
 }
 
 object ImageEngine {
@@ -90,6 +92,11 @@ object ImageEngine {
         val loaded = loadBitmap(context, inputUri)
         val toEncode = if (format.flattenAlphaToWhite) flattenOnWhite(loaded) else loaded
         try {
+            if (format == AndroidImageFormat.BMP) {
+                encodeBmp24(toEncode, outputStream)
+                outputStream.flush()
+                return
+            }
             val (compressFormat, quality) = when (format) {
                 AndroidImageFormat.PNG -> Bitmap.CompressFormat.PNG to 100
                 AndroidImageFormat.JPG -> Bitmap.CompressFormat.JPEG to 88
@@ -101,6 +108,15 @@ object ImageEngine {
                     }
                     fmt to 85
                 }
+                AndroidImageFormat.WEBP_LOSSLESS -> {
+                    val fmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSLESS
+                    } else {
+                        Bitmap.CompressFormat.WEBP
+                    }
+                    fmt to 100
+                }
+                AndroidImageFormat.BMP -> error("handled above")
             }
             val ok = toEncode.compress(compressFormat, quality, outputStream)
             outputStream.flush()
@@ -108,6 +124,48 @@ object ImageEngine {
         } finally {
             if (toEncode !== loaded) toEncode.recycle()
             loaded.recycle()
+        }
+    }
+
+    /** Encodes a Bitmap as a real uncompressed 24-bit Windows BMP (54-byte header + BGR rows). */
+    internal fun encodeBmp24(bitmap: Bitmap, outputStream: OutputStream) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val rowBytes = ((w * 3 + 3) / 4) * 4
+        val imageSize = rowBytes * h
+        val fileSize = 54 + imageSize
+        val header = java.nio.ByteBuffer.allocate(54).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            put('B'.code.toByte())
+            put('M'.code.toByte())
+            putInt(fileSize)
+            putInt(0) // reserved
+            putInt(54) // pixel data offset
+            putInt(40) // BITMAPINFOHEADER size
+            putInt(w)
+            putInt(h)
+            putShort(1) // planes
+            putShort(24) // bpp
+            putInt(0) // BI_RGB (no compression)
+            putInt(imageSize)
+            putInt(2835) // ~72 DPI
+            putInt(2835)
+            putInt(0)
+            putInt(0)
+        }
+        outputStream.write(header.array())
+        val pixels = IntArray(w)
+        val row = ByteArray(rowBytes)
+        for (y in h - 1 downTo 0) {
+            bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
+            var idx = 0
+            for (x in 0 until w) {
+                val p = pixels[x]
+                row[idx++] = (p and 0xFF).toByte() // B
+                row[idx++] = ((p ushr 8) and 0xFF).toByte() // G
+                row[idx++] = ((p ushr 16) and 0xFF).toByte() // R
+            }
+            while (idx < rowBytes) row[idx++] = 0
+            outputStream.write(row)
         }
     }
 

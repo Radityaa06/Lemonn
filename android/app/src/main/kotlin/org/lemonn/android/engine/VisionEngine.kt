@@ -35,6 +35,14 @@ object VisionEngine {
 
     fun recognizeText(context: Context, uri: Uri): String {
         val bitmap = ImageEngine.loadBitmap(context, uri)
+        return try {
+            recognizeTextFromBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun recognizeTextFromBitmap(bitmap: android.graphics.Bitmap): String {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
             val image = InputImage.fromBitmap(bitmap, 0)
@@ -42,7 +50,6 @@ object VisionEngine {
             result.text.trim()
         } finally {
             recognizer.close()
-            bitmap.recycle()
         }
     }
 }

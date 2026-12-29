@@ -46,62 +46,27 @@ class Stage2UnitTest {
         // Actions (6/6)
         assertEquals(6, SliceCatalog.slicesFor(CircleMode.ACTIONS, null).count { it.enabled })
 
-        // PDF, Audio, Docs, Archive & Video Tools now fill all 6/6 real working slices
-        assertEquals(
-            setOf(
-                SliceAction.PDF_TO_PNG,
-                SliceAction.PDF_TO_JPG,
-                SliceAction.PDF_TO_GRAY_PDF,
-                SliceAction.PDF_COMPRESS,
-                SliceAction.PDF_ROTATE_90,
-                SliceAction.TO_ZIP,
-            ),
-            SliceCatalog.slicesForCategory(CircleMode.CONVERT, FileCategory.PDF).filter { it.enabled }.mapNotNull { it.action }.toSet(),
+        // Every Convert and Tools category exposes 6/6 distinct, non-overlapping actions
+        val categories = listOf(
+            FileCategory.IMAGE,
+            FileCategory.PDF,
+            FileCategory.VIDEO,
+            FileCategory.AUDIO,
+            FileCategory.DOCUMENT,
+            FileCategory.ARCHIVE,
         )
-        assertEquals(
-            setOf(
-                SliceAction.TO_M4A,
-                SliceAction.TO_WAV,
-                SliceAction.AUDIO_TRIM_30S,
-                SliceAction.TO_ZIP,
-                SliceAction.FILE_INFO,
-                SliceAction.SHA256,
-            ),
-            SliceCatalog.slicesForCategory(CircleMode.CONVERT, FileCategory.AUDIO).filter { it.enabled }.mapNotNull { it.action }.toSet(),
-        )
-        assertEquals(
-            setOf(
-                SliceAction.DOC_TO_PDF,
-                SliceAction.DOC_TO_TXT,
-                SliceAction.DOC_TO_HTML,
-                SliceAction.DOC_COPY_TEXT,
-                SliceAction.DOC_STATS,
-                SliceAction.TO_ZIP,
-            ),
-            SliceCatalog.slicesForCategory(CircleMode.CONVERT, FileCategory.DOCUMENT).filter { it.enabled }.mapNotNull { it.action }.toSet(),
-        )
-        assertEquals(
-            setOf(
-                SliceAction.ZIP_EXTRACT,
-                SliceAction.ZIP_LIST,
-                SliceAction.TO_ZIP,
-                SliceAction.FILE_INFO,
-                SliceAction.SHA256,
-                SliceAction.DIRECT_SHARE,
-            ),
-            SliceCatalog.slicesForCategory(CircleMode.CONVERT, FileCategory.ARCHIVE).filter { it.enabled }.mapNotNull { it.action }.toSet(),
-        )
-        assertEquals(
-            setOf(
-                SliceAction.VIDEO_MUTE,
-                SliceAction.VIDEO_SNAPSHOT,
-                SliceAction.TO_MP4_720P,
-                SliceAction.TO_MP4_480P,
-                SliceAction.VIDEO_TRIM_15S,
-                SliceAction.TO_M4A,
-            ),
-            SliceCatalog.slicesForCategory(CircleMode.TOOLS, FileCategory.VIDEO).filter { it.enabled }.mapNotNull { it.action }.toSet(),
-        )
+        categories.forEach { cat ->
+            val convertActions = SliceCatalog.slicesForCategory(CircleMode.CONVERT, cat)
+                .filter { it.enabled }.mapNotNull { it.action }.toSet()
+            val toolActions = SliceCatalog.slicesForCategory(CircleMode.TOOLS, cat)
+                .filter { it.enabled }.mapNotNull { it.action }.toSet()
+            assertEquals("Expected 6 Convert actions for $cat", 6, convertActions.size)
+            assertEquals("Expected 6 Tools actions for $cat", 6, toolActions.size)
+            assertTrue(
+                "Expected zero overlap between Convert and Tools for $cat, found ${convertActions.intersect(toolActions)}",
+                convertActions.intersect(toolActions).isEmpty(),
+            )
+        }
     }
 
     @Test

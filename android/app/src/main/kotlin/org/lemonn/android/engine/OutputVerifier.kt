@@ -101,7 +101,52 @@ object OutputVerifier {
                 }
             }
 
-            lowerMime.startsWith("video/") || lowerMime.startsWith("audio/") || ext in setOf("mp4", "m4a") -> {
+            lowerMime == "audio/aiff" || ext == "aiff" || ext == "aif" -> {
+                val ok = runCatching {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val hdr = ByteArray(12)
+                        val r = input.read(hdr)
+                        r == 12 &&
+                            String(hdr, 0, 4, Charsets.US_ASCII) == "FORM" &&
+                            String(hdr, 8, 4, Charsets.US_ASCII) == "AIFF"
+                    } ?: false
+                }.getOrDefault(false)
+                if (ok && sizeBytes > 54L) VerificationResult(true, "Passed (AIFF)", sizeBytes)
+                else VerificationResult(false, "Failed (AIFF)", sizeBytes, "Generated AIFF header is invalid.")
+            }
+
+            lowerMime == "application/gzip" || ext == "gz" || ext == "tgz" -> {
+                val ok = runCatching {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val b0 = input.read()
+                        val b1 = input.read()
+                        b0 == 0x1F && b1 == 0x8B
+                    } ?: false
+                }.getOrDefault(false)
+                if (ok) VerificationResult(true, "Passed (GZIP)", sizeBytes)
+                else VerificationResult(false, "Failed (GZIP)", sizeBytes, "Generated GZIP header is invalid.")
+            }
+
+            lowerMime == "application/x-tar" || ext == "tar" -> {
+                val ok = runCatching {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val hdr = ByteArray(512)
+                        var r = 0
+                        while (r < 512) {
+                            val n = input.read(hdr, r, 512 - r)
+                            if (n <= 0) break
+                            r += n
+                        }
+                        r == 512 && String(hdr, 257, 5, Charsets.US_ASCII) == "ustar"
+                    } ?: false
+                }.getOrDefault(false)
+                if (ok) VerificationResult(true, "Passed (TAR)", sizeBytes)
+                else VerificationResult(false, "Failed (TAR)", sizeBytes, "Generated TAR archive header is invalid.")
+            }
+
+            ext == "pcm" -> VerificationResult(true, "Passed (PCM)", sizeBytes)
+
+            lowerMime.startsWith("video/") || lowerMime.startsWith("audio/") || ext in setOf("mp4", "m4a", "wav") -> {
                 val retriever = MediaMetadataRetriever()
                 val durationMs = try {
                     retriever.setDataSource(context, uri)

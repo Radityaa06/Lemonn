@@ -82,6 +82,34 @@ class UtilsAndFormatTest {
         val stats = DocumentEngine.computeStats("one two three\nfour five")
         assertTrue(stats.contains("Words: 5"))
         assertTrue(stats.contains("Lines: 2"))
+
+        val md = DocumentEngine.toMarkdownString("<h1>Head</h1><p><strong>Bold</strong></p>", "page.html")
+        assertTrue(md.contains("# Head"))
+        assertTrue(md.contains("**Bold**"))
+
+        val csv = DocumentEngine.toCsvString("Name: Alice\nRole: Dev, Lead")
+        assertTrue(csv.contains("Name,Alice"))
+        assertTrue(csv.contains("Role,\"Dev, Lead\""))
+
+        assertEquals("a\n\nb", DocumentEngine.cleanWhitespace("a  \n\n\n\nb  "))
+        assertEquals("Alpha\nbeta\nGamma", DocumentEngine.sortLines("Gamma\n\nAlpha\nbeta"))
+        assertEquals("one\ntwo", DocumentEngine.dedupLines("one\ntwo\none"))
+        assertEquals("HELLO", DocumentEngine.toUpperCaseText("hello"))
+    }
+
+    @Test
+    fun archiveBuildsValidPosixTarHeaderAndMediaBuildsAiffHeader() {
+        val tar = ArchiveEngine.buildTarHeader("hello.txt", 128L)
+        assertEquals(512, tar.size)
+        assertEquals("ustar", String(tar, 257, 5, Charsets.US_ASCII))
+        assertEquals("hello.txt", String(tar, 0, 9, Charsets.UTF_8))
+
+        val aiff = MediaEngine.buildAiffHeader(pcmDataSize = 2000L, sampleRate = 44100, channels = 2, numSampleFrames = 500)
+        assertEquals(54, aiff.size)
+        assertEquals("FORM", String(aiff, 0, 4, Charsets.US_ASCII))
+        assertEquals("AIFF", String(aiff, 8, 4, Charsets.US_ASCII))
+        assertEquals("COMM", String(aiff, 12, 4, Charsets.US_ASCII))
+        assertEquals("SSND", String(aiff, 38, 4, Charsets.US_ASCII))
     }
 
     @Test

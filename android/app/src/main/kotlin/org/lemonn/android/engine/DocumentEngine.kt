@@ -152,4 +152,86 @@ object DocumentEngine {
             appendLine("Est. reading time: $readMins min")
         }.trim()
     }
+
+    fun toMarkdownString(raw: String, sourceName: String): String {
+        val ext = sourceName.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "html", "htm" -> raw
+                .replace(Regex("(?is)<script.*?</script>"), "")
+                .replace(Regex("(?is)<style.*?</style>"), "")
+                .replace(Regex("(?is)<h1[^>]*>(.*?)</h1>"), "\n# $1\n")
+                .replace(Regex("(?is)<h2[^>]*>(.*?)</h2>"), "\n## $1\n")
+                .replace(Regex("(?is)<h3[^>]*>(.*?)</h3>"), "\n### $1\n")
+                .replace(Regex("(?is)<strong[^>]*>(.*?)</strong>"), "**$1**")
+                .replace(Regex("(?is)<b[^>]*>(.*?)</b>"), "**$1**")
+                .replace(Regex("(?is)<li[^>]*>(.*?)</li>"), "- $1\n")
+                .replace(Regex("(?i)<br\\s*/?>"), "\n")
+                .replace(Regex("(?i)</(p|div)>"), "\n\n")
+                .replace(Regex("<[^>]+>"), "")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&nbsp;", " ")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
+            else -> raw.trim()
+        }
+    }
+
+    fun toCsvString(raw: String): String {
+        fun esc(cell: String): String {
+            val c = cell.trim()
+            return if (c.contains(',') || c.contains('"') || c.contains('\n')) {
+                "\"${c.replace("\"", "\"\"")}\""
+            } else c
+        }
+        return raw.lines()
+            .filter { it.isNotBlank() }
+            .joinToString("\n") { line ->
+                val parts = when {
+                    '\t' in line -> line.split('\t')
+                    ": " in line -> line.split(": ", limit = 2)
+                    ',' in line -> line.split(',')
+                    ':' in line -> line.split(':', limit = 2)
+                    else -> listOf(line)
+                }
+                parts.joinToString(",") { esc(it) }
+            }
+    }
+
+    fun cleanWhitespace(raw: String): String = raw
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .lines()
+        .joinToString("\n") { it.trimEnd() }
+        .replace(Regex("\\n{3,}"), "\n\n")
+        .trim()
+
+    fun sortLines(raw: String): String = raw
+        .lines()
+        .map { it.trimEnd() }
+        .filter { it.isNotBlank() }
+        .sortedWith(String.CASE_INSENSITIVE_ORDER)
+        .joinToString("\n")
+
+    fun dedupLines(raw: String): String {
+        val seen = LinkedHashSet<String>()
+        raw.lines().forEach { line -> seen.add(line.trimEnd()) }
+        return seen.joinToString("\n").trim()
+    }
+
+    fun toUpperCaseText(raw: String): String = raw.uppercase()
+
+    fun writeTransformedFile(
+        context: Context,
+        uri: Uri,
+        sourceName: String,
+        outputStream: OutputStream,
+        transform: (String, String) -> String,
+    ) {
+        val out = transform(readTextSafely(context, uri), sourceName)
+        outputStream.write(out.toByteArray(Charsets.UTF_8))
+        outputStream.flush()
+    }
 }

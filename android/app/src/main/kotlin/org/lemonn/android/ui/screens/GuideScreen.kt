@@ -42,36 +42,29 @@ data class GuideEntry(
 
 object GuideCatalog {
     val entries: List<GuideEntry> = listOf(
-        // Convert
-        GuideEntry("Convert", "PNG", "Lossless image. Best for screenshots, graphics, text, and transparency."),
-        GuideEntry("Convert", "JPG", "Smaller photo file. Best for camera shots and sharing (no transparency)."),
-        GuideEntry("Convert", "WebP", "Modern compact image format built for web pages and apps."),
-        GuideEntry("Convert", "PDF", "Fixed-layout document that looks identical on any phone or printer."),
-        GuideEntry("Convert", "To PNG / To JPG", "Turns PDF pages into images (multi-page PDFs are saved inside a ZIP)."),
-        GuideEntry("Convert", "B&W PDF", "Converts every PDF page to clean grayscale for smaller size or printing."),
-        GuideEntry("Convert", "Compress PDF", "Re-encodes PDF pages into a smaller file for portals and messaging."),
-        GuideEntry("Convert", "Rotate PDF", "Rotates every page of a scanned PDF 90° clockwise."),
-        GuideEntry("Convert", "ZIP / Unzip", "Compresses files into a ZIP or extracts ZIP archives safely."),
-        GuideEntry("Convert", "List ZIP", "Inspects the files and sizes inside a ZIP without extracting."),
-        GuideEntry("Convert", "MP4", "Universal video format compatible with nearly every phone and app."),
-        GuideEntry("Convert", "480p / 720p / 1080p", "Resizes video height for compact sharing or crisp Full HD playback."),
-        GuideEntry("Convert", "Trim 15s", "Cuts the first 15 seconds of a video for quick clips and statuses."),
-        GuideEntry("Convert", "M4A", "Compact AAC audio file extracted from video or converted from audio."),
-        GuideEntry("Convert", "WAV", "Uncompressed lossless 16-bit PCM audio encoded on device."),
-        GuideEntry("Convert", "Trim 30s", "Cuts the first 30 seconds of audio for ringtones or voice clips."),
-        GuideEntry("Convert", "To PDF (Text)", "Turns plain text or Markdown notes into a shareable A4 PDF."),
-        GuideEntry("Convert", "To TXT / To HTML", "Cleans HTML/Markdown into plain text or builds a styled web page."),
-        GuideEntry("Convert", "Text / Stats", "Extracts readable text or counts words, lines, characters, and read time."),
+        // Convert — format, resolution, and container changes
+        GuideEntry("Convert", "PNG / JPG / WebP / WebP HQ", "Convert photos between lossless PNG, compact JPG, modern WebP, and lossless WebP HQ."),
+        GuideEntry("Convert", "BMP", "Uncompressed 24-bit Windows bitmap image for universal compatibility."),
+        GuideEntry("Convert", "PDF (from Images)", "Combines one or more images into a clean A4 PDF."),
+        GuideEntry("Convert", "To PNG / JPG / WebP (PDF)", "Renders PDF pages into images (multi-page PDFs are saved inside a ZIP)."),
+        GuideEntry("Convert", "Long PNG (PDF)", "Stitches up to 8 PDF pages vertically into one scrollable PNG."),
+        GuideEntry("Convert", "B&W PDF", "Converts every PDF page to clean grayscale."),
+        GuideEntry("Convert", "MP4 / 1080p / 720p / 480p", "Transcode videos to H.264/AAC MP4 at your chosen height."),
+        GuideEntry("Convert", "M4A / WAV / AIFF / Mono / PCM", "Extract or convert audio: AAC M4A, lossless WAV/AIFF, mono voice WAV, or raw 16-bit PCM."),
+        GuideEntry("Convert", "To PDF / TXT / HTML / MD / CSV", "Convert documents across A4 PDF, clean plain text, styled HTML, Markdown, and CSV."),
+        GuideEntry("Convert", "ZIP / Unzip / GZIP / Gunzip / TAR / TAR.GZ", "Pack, unpack, and transcode standard archives safely offline."),
 
-        // Tools
-        GuideEntry("Tools", "Strip EXIF", "Removes hidden camera model, GPS location, and timestamp data from photos."),
-        GuideEntry("Tools", "QR", "Scans and decodes QR codes completely offline using bundled models."),
-        GuideEntry("Tools", "OCR", "Reads and extracts selectable text from images directly on your phone."),
-        GuideEntry("Tools", "Gray", "Turns color images into classic black-and-white grayscale."),
-        GuideEntry("Tools", "Rotate 90°", "Rotates an image clockwise by 90 degrees."),
-        GuideEntry("Tools", "≤200KB", "Compresses a photo to JPG under 200 KB for strict upload forms."),
-        GuideEntry("Tools", "Mute", "Removes the audio track from a video while keeping the video."),
-        GuideEntry("Tools", "Snap", "Captures a crisp single PNG frame from a video."),
+        // Tools — edit, clean, enhance, scan, shrink, audit
+        GuideEntry("Tools", "Strip EXIF / ≤200KB", "Remove hidden camera/GPS metadata or shrink photos under 200 KB."),
+        GuideEntry("Tools", "QR / OCR (Images)", "Scan QR codes or recognize text directly on device with bundled models."),
+        GuideEntry("Tools", "Gray / Rotate (Images)", "Turn photos black-and-white or rotate 90° clockwise."),
+        GuideEntry("Tools", "Mute / Snap / Rotate / B&W (Video)", "Remove audio, grab a PNG frame, rotate sideways video 90°, or apply grayscale."),
+        GuideEntry("Tools", "Trim 15s / 30s (Video)", "Cut quick status/reel clips from the start of a video."),
+        GuideEntry("Tools", "Compress / Rotate / Dark PDF", "Shrink PDF size, rotate 90° CW, or invert pages for dark-mode reading."),
+        GuideEntry("Tools", "Page 1 / Reverse / OCR (PDF)", "Extract page 1, reverse page order, or extract text from up to 10 pages offline."),
+        GuideEntry("Tools", "Trim 15s / 30s / 60s / Reverse (Audio)", "Cut short notification, ringtone, or snippet clips, or reverse audio to WAV."),
+        GuideEntry("Tools", "Text / Stats / Clean / Sort / Dedup / UPPER", "Extract text, count words/read time, clean spaces, sort A–Z, remove duplicate lines, or uppercase."),
+        GuideEntry("Tools", "List ZIP / Audit ZIP / List TAR", "Inspect archive contents and scan ZIPs for path traversal or zip-bomb ratios."),
 
         // Actions
         GuideEntry("Actions", "SHA-256", "Generates a unique fingerprint to verify a file was not modified."),
@@ -133,7 +126,7 @@ fun GuideScreen(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search PNG, ZIP, OCR...", color = LemonInkMuted) },
+            placeholder = { Text("Search PNG, BMP, TAR, OCR...", color = LemonInkMuted) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -171,7 +164,7 @@ fun GuideScreen(
                             color = LemonInk,
                         )
                         Text(
-                            text = "Try searching PNG, PDF, ZIP, MP4, QR, or SHA-256.",
+                            text = "Try searching PNG, PDF, BMP, AIFF, TAR, QR, or SHA-256.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = LemonInkMuted,
                         )
