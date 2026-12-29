@@ -110,6 +110,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     val backStack = rememberNavBackStack(IntroKey)
 
     val selectedMode by vm.selectedMode.collectAsState()
+    val selectedSubfolder by vm.selectedSubfolder.collectAsState()
     val pickedFiles by vm.pickedFiles.collectAsState()
     val selectedSliceId by vm.selectedSliceId.collectAsState()
     val isWorking by vm.isWorking.collectAsState()
@@ -128,6 +129,22 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         tourAnchors[target] = rect
     }
 
+    fun navigateToTourStep(index: Int) {
+        val clamped = index.coerceIn(0, AppTourCatalog.steps.lastIndex)
+        val dest = AppTourCatalog.steps[clamped].destination
+        backStack.clear()
+        when (dest) {
+            TourDestination.HOME -> backStack.add(HomeKey)
+            TourDestination.HISTORY -> backStack.add(HistoryKey)
+            TourDestination.SETTINGS -> backStack.add(SettingsKey)
+            TourDestination.GUIDE -> {
+                backStack.add(SettingsKey)
+                backStack.add(GuideKey)
+            }
+        }
+        tourStepIndex = clamped
+    }
+
     fun refreshNotices() {
         activeNotices = ConversionNotifier.activeNotifications(context)
     }
@@ -139,11 +156,17 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         }
     }
 
+    var pendingTourAfterNotificationPrompt by remember { mutableStateOf(false) }
+
     val welcomeNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             sendWelcomeIfAllowed()
+        }
+        if (pendingTourAfterNotificationPrompt) {
+            pendingTourAfterNotificationPrompt = false
+            navigateToTourStep(0)
         }
     }
 
@@ -536,22 +559,6 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         backStack.add(target)
     }
 
-    fun navigateToTourStep(index: Int) {
-        val clamped = index.coerceIn(0, AppTourCatalog.steps.lastIndex)
-        val dest = AppTourCatalog.steps[clamped].destination
-        backStack.clear()
-        when (dest) {
-            TourDestination.HOME -> backStack.add(HomeKey)
-            TourDestination.HISTORY -> backStack.add(HistoryKey)
-            TourDestination.SETTINGS -> backStack.add(SettingsKey)
-            TourDestination.GUIDE -> {
-                backStack.add(SettingsKey)
-                backStack.add(GuideKey)
-            }
-        }
-        tourStepIndex = clamped
-    }
-
     fun finishTour() {
         tourStepIndex = null
         vm.completeTour()
@@ -569,7 +576,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         },
         onBack = {
             val top = backStack.lastOrNull()
-            if (top == RenameKey || top == ResultKey) {
+            if (top == HomeKey && selectedSubfolder != null) {
+                vm.exitSubfolder()
+            } else if (top == RenameKey || top == ResultKey) {
                 vm.clearActiveResult()
                 backStack.removeAll { it == RenameKey || it == ResultKey }
                 if (backStack.isEmpty()) backStack.add(HomeKey)
@@ -585,17 +594,23 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         val shouldStartTour = !introModeIsManual && !settings.hasCompletedTour
                         introModeIsManual = false
                         vm.completeIntro()
-                        if (shouldStartTour) {
-                            navigateToTourStep(0)
-                        } else {
+                        val mustAskNotifFirst = !settings.hasSentWelcomeNotification &&
+                            !ConversionNotifier.canPost(context) &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        if (mustAskNotifFirst) {
                             backStack.clear()
                             backStack.add(HomeKey)
-                        }
-                        if (!settings.hasSentWelcomeNotification) {
-                            if (ConversionNotifier.canPost(context)) {
+                            pendingTourAfterNotificationPrompt = shouldStartTour
+                            welcomeNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            if (!settings.hasSentWelcomeNotification && ConversionNotifier.canPost(context)) {
                                 sendWelcomeIfAllowed()
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                welcomeNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            if (shouldStartTour) {
+                                navigateToTourStep(0)
+                            } else {
+                                backStack.clear()
+                                backStack.add(HomeKey)
                             }
                         }
                     },
@@ -608,14 +623,21 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
             entry<HomeKey> {
                 HomeScreen(
                     selectedMode = selectedMode,
+                    selectedSubfolder = selectedSubfolder,
                     pickedFile = pickedFiles.firstOrNull(),
                     fileCount = pickedFiles.size,
                     selectedSliceId = selectedSliceId,
                     isWorking = isWorking,
                     hasActiveNotifications = activeNotices.isNotEmpty(),
                     onSelectMode = vm::selectMode,
+                    onExitSubfolder = vm::exitSubfolder,
                     onSliceTap = { slice ->
                         if (!slice.enabled || isWorking) return@HomeScreen
+                        val targetSubfolder = slice.subfolder
+                        if (targetSubfolder != null) {
+                            vm.openSubfolder(targetSubfolder)
+                            return@HomeScreen
+                        }
                         vm.selectSlice(slice.id)
                         val action = slice.action ?: return@HomeScreen
                         if (pickedFiles.isEmpty()) {
@@ -638,6 +660,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     onChooseFile = {
                         vm.setPendingAction(null)
                         launchFilePickerWithPermissions(arrayOf("*/*"))
+                    },
+                    onClearFile = {
+                        vm.clearSelection()
                     },
                     onCancelWork = {
                         vm.cancelActiveJob()

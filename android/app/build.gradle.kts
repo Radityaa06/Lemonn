@@ -24,7 +24,7 @@ android {
     applicationId = "org.lemonn.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 6
+    versionCode = 7
     versionName = "1.0"
     resValue("string", "admob_app_id", "ca-app-pub-9000030037020415~3420321782")
   }

@@ -38,8 +38,19 @@ class UtilsAndFormatTest {
                 val slices = SliceCatalog.slicesForCategory(mode, cat)
                 assertEquals("Expected 6 slices for $mode/$cat", 6, slices.size)
                 slices.filter { it.enabled }.forEach { slice ->
-                    assertTrue("Enabled slice ${slice.id} missing action", slice.action != null)
+                    assertTrue(
+                        "Enabled slice ${slice.id} missing action or subfolder",
+                        slice.action != null || slice.subfolder != null,
+                    )
                 }
+            }
+        }
+        // Verify every subfolder also exposes 6 valid slices with direct actions
+        for (sub in org.lemonn.android.model.SliceSubfolder.entries) {
+            val slices = SliceCatalog.slicesForCategory(CircleMode.CONVERT, null, sub)
+            assertEquals("Expected 6 slices for CONVERT/$sub", 6, slices.size)
+            slices.filter { it.enabled }.forEach { slice ->
+                assertTrue("Subfolder slice ${slice.id} missing action", slice.action != null)
             }
         }
     }

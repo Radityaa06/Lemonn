@@ -62,12 +62,22 @@ enum class SliceAction {
     DIRECT_OPEN,
 }
 
+enum class SliceSubfolder(val label: String) {
+    IMAGES("Images"),
+    PDF("PDF"),
+    VIDEO("Video"),
+    AUDIO("Audio"),
+    DOCS("Docs"),
+    ARCHIVE("Archive"),
+}
+
 data class SliceSpec(
     val id: String,
     val label: String,
     val actionLabel: String = "",
     val enabled: Boolean = false,
     val action: SliceAction? = null,
+    val subfolder: SliceSubfolder? = null,
 )
 
 data class PickedFileInfo(
@@ -155,21 +165,20 @@ object SliceCatalog {
         action = null,
     )
 
-    fun slicesFor(mode: CircleMode, file: PickedFileInfo?): List<SliceSpec> =
-        slicesForCategory(mode, file?.category)
+    fun slicesFor(
+        mode: CircleMode,
+        file: PickedFileInfo?,
+        subfolder: SliceSubfolder? = null,
+    ): List<SliceSpec> = slicesForCategory(mode, file?.category, subfolder)
 
-    fun slicesForCategory(mode: CircleMode, cat: FileCategory?): List<SliceSpec> {
+    fun slicesForCategory(
+        mode: CircleMode,
+        cat: FileCategory?,
+        subfolder: SliceSubfolder? = null,
+    ): List<SliceSpec> {
         return when (mode) {
-            CircleMode.CONVERT -> when (cat) {
-                null -> listOf(
-                    SliceSpec("img_png", "PNG", "Convert to PNG", true, SliceAction.TO_PNG),
-                    SliceSpec("img_jpg", "JPG", "Convert to JPG", true, SliceAction.TO_JPG),
-                    SliceSpec("img_webp", "WebP", "Convert to WebP", true, SliceAction.TO_WEBP),
-                    SliceSpec("img_pdf", "PDF", "Convert to PDF", true, SliceAction.TO_PDF),
-                    SliceSpec("aud_m4a", "M4A", "Extract/Convert M4A", true, SliceAction.TO_M4A),
-                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
-                )
-                FileCategory.IMAGE -> listOf(
+            CircleMode.CONVERT -> when {
+                subfolder == SliceSubfolder.IMAGES -> listOf(
                     SliceSpec("img_png", "PNG", "Convert to PNG", true, SliceAction.TO_PNG),
                     SliceSpec("img_jpg", "JPG", "Convert to JPG", true, SliceAction.TO_JPG),
                     SliceSpec("img_webp", "WebP", "Convert to WebP", true, SliceAction.TO_WEBP),
@@ -177,7 +186,7 @@ object SliceCatalog {
                     SliceSpec("img_200kb", "≤200KB", "Compress JPG ≤200KB", true, SliceAction.IMAGE_COMPRESS_200KB),
                     SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
                 )
-                FileCategory.PDF -> listOf(
+                subfolder == SliceSubfolder.PDF -> listOf(
                     SliceSpec("pdf_png", "To PNG", "Render PDF pages (PNG)", true, SliceAction.PDF_TO_PNG),
                     SliceSpec("pdf_jpg", "To JPG", "Render PDF pages (JPG)", true, SliceAction.PDF_TO_JPG),
                     SliceSpec("pdf_gray", "B&W PDF", "Grayscale PDF", true, SliceAction.PDF_TO_GRAY_PDF),
@@ -185,15 +194,15 @@ object SliceCatalog {
                     emptySlot(mode, 4),
                     emptySlot(mode, 5),
                 )
-                FileCategory.VIDEO -> listOf(
+                subfolder == SliceSubfolder.VIDEO -> listOf(
                     SliceSpec("vid_mp4", "MP4", "Convert to MP4", true, SliceAction.TO_MP4),
                     SliceSpec("vid_720p", "720p", "Shrink to 720p MP4", true, SliceAction.TO_MP4_720P),
                     SliceSpec("vid_1080p", "1080p", "Convert to 1080p MP4", true, SliceAction.TO_MP4_1080P),
                     SliceSpec("aud_m4a", "M4A", "Extract audio (M4A)", true, SliceAction.TO_M4A),
                     SliceSpec("vid_mute", "Mute", "Remove audio track", true, SliceAction.VIDEO_MUTE),
-                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                    SliceSpec("vid_snap", "Snap", "Extract frame PNG", true, SliceAction.VIDEO_SNAPSHOT),
                 )
-                FileCategory.AUDIO -> listOf(
+                subfolder == SliceSubfolder.AUDIO -> listOf(
                     SliceSpec("aud_m4a", "M4A", "Convert to M4A", true, SliceAction.TO_M4A),
                     SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
                     emptySlot(mode, 2),
@@ -201,7 +210,63 @@ object SliceCatalog {
                     emptySlot(mode, 4),
                     emptySlot(mode, 5),
                 )
-                FileCategory.DOCUMENT -> listOf(
+                subfolder == SliceSubfolder.DOCS -> listOf(
+                    SliceSpec("doc_pdf", "To PDF", "Convert text to PDF", true, SliceAction.DOC_TO_PDF),
+                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                    emptySlot(mode, 2),
+                    emptySlot(mode, 3),
+                    emptySlot(mode, 4),
+                    emptySlot(mode, 5),
+                )
+                subfolder == SliceSubfolder.ARCHIVE -> listOf(
+                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                    emptySlot(mode, 1),
+                    emptySlot(mode, 2),
+                    emptySlot(mode, 3),
+                    emptySlot(mode, 4),
+                    emptySlot(mode, 5),
+                )
+                cat == null -> listOf(
+                    SliceSpec("fld_images", "Images", "PNG, JPG, WebP, PDF", true, subfolder = SliceSubfolder.IMAGES),
+                    SliceSpec("fld_pdf", "PDF", "To PNG, JPG, B&W", true, subfolder = SliceSubfolder.PDF),
+                    SliceSpec("fld_video", "Video", "MP4, 720p, 1080p", true, subfolder = SliceSubfolder.VIDEO),
+                    SliceSpec("fld_audio", "Audio", "M4A, ZIP", true, subfolder = SliceSubfolder.AUDIO),
+                    SliceSpec("fld_docs", "Docs", "Text to PDF, ZIP", true, subfolder = SliceSubfolder.DOCS),
+                    SliceSpec("fld_archive", "ZIP", "Compress archive", true, action = SliceAction.TO_ZIP),
+                )
+                cat == FileCategory.IMAGE -> listOf(
+                    SliceSpec("img_png", "PNG", "Convert to PNG", true, SliceAction.TO_PNG),
+                    SliceSpec("img_jpg", "JPG", "Convert to JPG", true, SliceAction.TO_JPG),
+                    SliceSpec("img_webp", "WebP", "Convert to WebP", true, SliceAction.TO_WEBP),
+                    SliceSpec("img_pdf", "PDF", "Convert to PDF", true, SliceAction.TO_PDF),
+                    SliceSpec("img_200kb", "≤200KB", "Compress JPG ≤200KB", true, SliceAction.IMAGE_COMPRESS_200KB),
+                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                )
+                cat == FileCategory.PDF -> listOf(
+                    SliceSpec("pdf_png", "To PNG", "Render PDF pages (PNG)", true, SliceAction.PDF_TO_PNG),
+                    SliceSpec("pdf_jpg", "To JPG", "Render PDF pages (JPG)", true, SliceAction.PDF_TO_JPG),
+                    SliceSpec("pdf_gray", "B&W PDF", "Grayscale PDF", true, SliceAction.PDF_TO_GRAY_PDF),
+                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                    emptySlot(mode, 4),
+                    emptySlot(mode, 5),
+                )
+                cat == FileCategory.VIDEO -> listOf(
+                    SliceSpec("vid_mp4", "MP4", "Convert to MP4", true, SliceAction.TO_MP4),
+                    SliceSpec("vid_720p", "720p", "Shrink to 720p MP4", true, SliceAction.TO_MP4_720P),
+                    SliceSpec("vid_1080p", "1080p", "Convert to 1080p MP4", true, SliceAction.TO_MP4_1080P),
+                    SliceSpec("aud_m4a", "M4A", "Extract audio (M4A)", true, SliceAction.TO_M4A),
+                    SliceSpec("vid_mute", "Mute", "Remove audio track", true, SliceAction.VIDEO_MUTE),
+                    SliceSpec("vid_snap", "Snap", "Extract frame PNG", true, SliceAction.VIDEO_SNAPSHOT),
+                )
+                cat == FileCategory.AUDIO -> listOf(
+                    SliceSpec("aud_m4a", "M4A", "Convert to M4A", true, SliceAction.TO_M4A),
+                    SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
+                    emptySlot(mode, 2),
+                    emptySlot(mode, 3),
+                    emptySlot(mode, 4),
+                    emptySlot(mode, 5),
+                )
+                cat == FileCategory.DOCUMENT -> listOf(
                     SliceSpec("doc_pdf", "To PDF", "Convert text to PDF", true, SliceAction.DOC_TO_PDF),
                     SliceSpec("any_zip", "ZIP", "Compress to ZIP", true, SliceAction.TO_ZIP),
                     emptySlot(mode, 2),
@@ -219,8 +284,8 @@ object SliceCatalog {
                 )
             }
 
-            CircleMode.TOOLS -> when (cat) {
-                null, FileCategory.IMAGE -> listOf(
+            CircleMode.TOOLS -> when {
+                subfolder == SliceSubfolder.IMAGES || cat == FileCategory.IMAGE -> listOf(
                     SliceSpec("tool_strip", "Strip", "Strip EXIF metadata", true, SliceAction.STRIP_METADATA),
                     SliceSpec("tool_qr", "QR", "Read QR code", true, SliceAction.READ_QR),
                     SliceSpec("tool_ocr", "OCR", "Recognize text", true, SliceAction.OCR_TEXT),
@@ -228,7 +293,7 @@ object SliceCatalog {
                     SliceSpec("tool_rot", "Rotate", "Rotate 90° clockwise", true, SliceAction.IMAGE_ROTATE_90),
                     SliceSpec("tool_cmp", "≤200KB", "Compress JPG ≤200KB", true, SliceAction.IMAGE_COMPRESS_200KB),
                 )
-                FileCategory.VIDEO -> listOf(
+                subfolder == SliceSubfolder.VIDEO || cat == FileCategory.VIDEO -> listOf(
                     SliceSpec("tool_mute", "Mute", "Remove video audio", true, SliceAction.VIDEO_MUTE),
                     SliceSpec("tool_snap", "Snap", "Extract frame PNG", true, SliceAction.VIDEO_SNAPSHOT),
                     SliceSpec("tool_720p", "720p", "Shrink to 720p", true, SliceAction.TO_MP4_720P),
@@ -236,13 +301,21 @@ object SliceCatalog {
                     emptySlot(mode, 4),
                     emptySlot(mode, 5),
                 )
-                FileCategory.PDF -> listOf(
+                subfolder == SliceSubfolder.PDF || cat == FileCategory.PDF -> listOf(
                     SliceSpec("tool_pdf_png", "To PNG", "Export pages as PNG", true, SliceAction.PDF_TO_PNG),
                     SliceSpec("tool_pdf_jpg", "To JPG", "Export pages as JPG", true, SliceAction.PDF_TO_JPG),
                     SliceSpec("tool_pdf_gray", "B&W PDF", "Grayscale PDF", true, SliceAction.PDF_TO_GRAY_PDF),
                     emptySlot(mode, 3),
                     emptySlot(mode, 4),
                     emptySlot(mode, 5),
+                )
+                cat == null -> listOf(
+                    SliceSpec("tfld_images", "Images", "Strip, QR, OCR, Gray", true, subfolder = SliceSubfolder.IMAGES),
+                    SliceSpec("tfld_video", "Video", "Mute, Snap, 720p", true, subfolder = SliceSubfolder.VIDEO),
+                    SliceSpec("tfld_pdf", "PDF", "To PNG, JPG, B&W", true, subfolder = SliceSubfolder.PDF),
+                    SliceSpec("tool_qr", "QR", "Read QR code", true, SliceAction.READ_QR),
+                    SliceSpec("tool_ocr", "OCR", "Recognize text", true, SliceAction.OCR_TEXT),
+                    SliceSpec("tool_strip", "Strip", "Strip EXIF metadata", true, SliceAction.STRIP_METADATA),
                 )
                 else -> List(6) { idx -> emptySlot(mode, idx) }
             }
@@ -259,8 +332,8 @@ object SliceCatalog {
     }
 
     fun emptyHintFor(mode: CircleMode): String = when (mode) {
-        CircleMode.CONVERT -> "Pick a file, then tap a slice."
-        CircleMode.TOOLS -> "Edit, clean, scan QR, OCR, or compress offline."
+        CircleMode.CONVERT -> "Tap a category to see all formats, or choose a file."
+        CircleMode.TOOLS -> "Open Image, Video, or PDF tools — or pick a file."
         CircleMode.ACTIONS -> "Hash, inspect, copy, share, or open locally."
     }
 

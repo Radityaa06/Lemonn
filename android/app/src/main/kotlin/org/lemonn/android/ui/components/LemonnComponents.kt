@@ -87,6 +87,11 @@ fun LemonnCircleCanvas(
     onSliceTap: (SliceSpec) -> Unit,
     modifier: Modifier = Modifier,
     isWorking: Boolean = false,
+    hoveredSliceId: String? = null,
+    centerLabel: String? = null,
+    isInSubfolder: Boolean = false,
+    onCenterTap: (() -> Unit)? = null,
+    showDragTargetPulse: Boolean = false,
 ) {
     require(slices.size == 6) { "LemonnCircleCanvas expects exactly 6 slices" }
     val context = LocalContext.current
@@ -105,11 +110,20 @@ fun LemonnCircleCanvas(
         ),
         label = "coreScale",
     )
+    val dropGlowAlpha by pulseTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(720, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dropGlowAlpha",
+    )
 
     val slicePopFractions = slices.map { slice ->
-        val selected = slice.enabled && slice.id == selectedSliceId
+        val highlighted = slice.enabled && (slice.id == selectedSliceId || slice.id == hoveredSliceId)
         val pop by animateFloatAsState(
-            targetValue = if (selected) 1f else 0f,
+            targetValue = if (highlighted) 1f else 0f,
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
             label = "slicePop_${slice.id}",
         )
@@ -129,7 +143,7 @@ fun LemonnCircleCanvas(
                 contentDescription = desc
                 role = Role.Image
             }
-            .pointerInput(slices) {
+            .pointerInput(slices, isInSubfolder, onCenterTap) {
                 detectTapGestures { offset ->
                     val cx = size.width / 2f
                     val cy = size.height / 2f
@@ -139,7 +153,14 @@ fun LemonnCircleCanvas(
                     val dx = offset.x - cx
                     val dy = offset.y - cy
                     val dist = hypot(dx, dy)
-                    if (dist < innerR || dist > outerR) return@detectTapGestures
+                    if (dist < innerR) {
+                        if (isInSubfolder && onCenterTap != null) {
+                            LemonnSound.play(SoundCue.TAB_SWITCH, HapticCue.TAB_SNAP)
+                            onCenterTap()
+                        }
+                        return@detectTapGestures
+                    }
+                    if (dist > outerR) return@detectTapGestures
 
                     var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
                     if (deg < 0) deg += 360.0
@@ -166,6 +187,16 @@ fun LemonnCircleCanvas(
             val gapDeg = 2.8f
             val sweepDeg = 60f - gapDeg
 
+            // Pulsing target ring around the Circle while inviting the user to drag a file in
+            if (showDragTargetPulse) {
+                drawCircle(
+                    color = LemonGreen.copy(alpha = dropGlowAlpha),
+                    radius = 176f * unit,
+                    center = Offset(cx, cy),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.5f * unit),
+                )
+            }
+
             val innerRect = Rect(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
 
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -179,7 +210,7 @@ fun LemonnCircleCanvas(
                 val startDeg = centerDeg - sweepDeg / 2f
                 val endDeg = centerDeg + sweepDeg / 2f
                 val pop = slicePopFractions[idx]
-                val outerR = baseOuterR + (pop * 8f * unit)
+                val outerR = baseOuterR + (pop * 10f * unit)
                 val outerRect = Rect(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
 
                 val path = Path().apply {
@@ -188,33 +219,80 @@ fun LemonnCircleCanvas(
                     close()
                 }
 
-                val isSelected = slice.enabled && slice.id == selectedSliceId
+                val isHighlighted = slice.enabled && (slice.id == selectedSliceId || slice.id == hoveredSliceId)
                 val fillColor = when {
-                    isSelected -> LemonGreen
+                    isHighlighted -> LemonGreen
                     slice.enabled -> LemonInk
                     else -> LemonInk.copy(alpha = 0.24f)
                 }
                 drawPath(path = path, color = fillColor)
 
                 val rad = centerDeg * (PI / 180.0)
-                val labelR = (122f + pop * 4f) * unit
+                val labelR = (122f + pop * 5f) * unit
                 val tx = cx + (cos(rad) * labelR).toFloat()
                 val ty = cy + (sin(rad) * labelR).toFloat() - (textPaint.ascent() + textPaint.descent()) / 2f
 
                 textPaint.color = when {
-                    isSelected -> LemonInk.toArgb()
+                    isHighlighted -> LemonInk.toArgb()
                     slice.enabled -> LemonCream.toArgb()
                     else -> LemonInk.copy(alpha = 0.65f).toArgb()
                 }
                 drawContext.canvas.nativeCanvas.drawText(slice.label, tx, ty, textPaint)
             }
 
-            // Center hub + animated core when converting
+            // Center hub + back arrow / live hover label / animated working core
             drawCircle(color = LemonInk, radius = 58f * unit, center = Offset(cx, cy))
-            val activeCoreScale = if (isWorking) coreScale else 1f
-            drawCircle(color = LemonYellow, radius = 20f * unit * activeCoreScale, center = Offset(cx, cy))
+            when {
+                centerLabel != null -> {
+                    val hubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        textAlign = Paint.Align.CENTER
+                        textSize = 15f * unit
+                        typeface = labelTypeface
+                        color = LemonYellow.toArgb()
+                    }
+                    val hy = cy - (hubPaint.ascent() + hubPaint.descent()) / 2f
+                    drawContext.canvas.nativeCanvas.drawText(centerLabel, cx, hy, hubPaint)
+                }
+                isInSubfolder -> {
+                    val hubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        textAlign = Paint.Align.CENTER
+                        textSize = 20f * unit
+                        typeface = labelTypeface
+                        color = LemonYellow.toArgb()
+                    }
+                    val hy = cy - (hubPaint.ascent() + hubPaint.descent()) / 2f
+                    drawContext.canvas.nativeCanvas.drawText("←", cx, hy, hubPaint)
+                }
+                else -> {
+                    val activeCoreScale = if (isWorking) coreScale else 1f
+                    drawCircle(color = LemonYellow, radius = 20f * unit * activeCoreScale, center = Offset(cx, cy))
+                }
+            }
         }
     }
+}
+
+/** Hit-tests a root-screen point against the 6-slice Circle, returning the slice underneath or null. */
+fun sliceAtRootPoint(
+    pointInRoot: Offset,
+    circleBoundsInRoot: Rect,
+    slices: List<SliceSpec>,
+): SliceSpec? {
+    if (slices.size != 6 || circleBoundsInRoot.width <= 0f) return null
+    val cx = circleBoundsInRoot.center.x
+    val cy = circleBoundsInRoot.center.y
+    val unit = minOf(circleBoundsInRoot.width, circleBoundsInRoot.height) / 360f
+    val innerR = 64f * unit
+    val outerR = 186f * unit
+    val dx = pointInRoot.x - cx
+    val dy = pointInRoot.y - cy
+    val dist = hypot(dx, dy)
+    if (dist < innerR || dist > outerR) return null
+    var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
+    if (deg < 0) deg += 360.0
+    val adjusted = (deg + 30.0) % 360.0
+    val idx = (adjusted / 60.0).toInt().coerceIn(0, 5)
+    return slices[idx]
 }
 
 @Composable

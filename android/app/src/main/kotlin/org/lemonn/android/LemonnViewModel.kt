@@ -25,6 +25,7 @@ import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.ResultInfo
 import org.lemonn.android.model.SliceAction
+import org.lemonn.android.model.SliceSubfolder
 import org.lemonn.android.notify.ConversionNotifier
 import org.lemonn.android.saf.OutputWriter
 import org.lemonn.android.saf.SafHelper
@@ -39,6 +40,9 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _selectedMode = MutableStateFlow(CircleMode.CONVERT)
     val selectedMode: StateFlow<CircleMode> = _selectedMode.asStateFlow()
+
+    private val _selectedSubfolder = MutableStateFlow<SliceSubfolder?>(null)
+    val selectedSubfolder: StateFlow<SliceSubfolder?> = _selectedSubfolder.asStateFlow()
 
     private val _pickedFiles = MutableStateFlow<List<PickedFileInfo>>(emptyList())
     val pickedFiles: StateFlow<List<PickedFileInfo>> = _pickedFiles.asStateFlow()
@@ -74,8 +78,19 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectMode(mode: CircleMode) {
         _selectedMode.value = mode
+        _selectedSubfolder.value = null
         _selectedSliceId.value = null
         pendingAction = null
+    }
+
+    fun openSubfolder(subfolder: SliceSubfolder?) {
+        _selectedSubfolder.value = subfolder
+        _selectedSliceId.value = null
+    }
+
+    fun exitSubfolder() {
+        _selectedSubfolder.value = null
+        _selectedSliceId.value = null
     }
 
     fun selectSlice(id: String?) {
@@ -99,6 +114,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
     fun setPickedUris(uris: List<Uri>) {
         val ctx = getApplication<Application>()
         _pickedFiles.value = uris.map { SafHelper.inspectUri(ctx, it) }
+        _selectedSubfolder.value = null
     }
 
     fun runAction(action: SliceAction) {
@@ -319,6 +335,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSelection() {
         _pickedFiles.value = emptyList()
+        _selectedSubfolder.value = null
         _selectedSliceId.value = null
         pendingAction = null
         _result.value = null

@@ -4,7 +4,12 @@ package org.lemonn.android.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,6 +22,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +30,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -48,40 +58,55 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import org.lemonn.android.ads.LemonnBannerAd
+import org.lemonn.android.audio.HapticCue
+import org.lemonn.android.audio.LemonnSound
+import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.SliceCatalog
 import org.lemonn.android.model.SliceSpec
+import org.lemonn.android.model.SliceSubfolder
 import org.lemonn.android.ui.components.BottomPillNav
 import org.lemonn.android.ui.components.LemonnCircleCanvas
 import org.lemonn.android.ui.components.LemonnPillButton
 import org.lemonn.android.ui.components.ModeTabRow
 import org.lemonn.android.ui.components.TourTarget
+import org.lemonn.android.ui.components.sliceAtRootPoint
 import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
     selectedMode: CircleMode,
+    selectedSubfolder: SliceSubfolder?,
     pickedFile: PickedFileInfo?,
     fileCount: Int,
     selectedSliceId: String?,
     isWorking: Boolean,
     hasActiveNotifications: Boolean = false,
     onSelectMode: (CircleMode) -> Unit,
+    onExitSubfolder: () -> Unit = {},
     onSliceTap: (SliceSpec) -> Unit,
     onChooseFile: () -> Unit,
+    onClearFile: () -> Unit = {},
     onCancelWork: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
@@ -90,119 +115,395 @@ fun HomeScreen(
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
 
+    var circleBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+    var chipTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragStartInRoot by remember { mutableStateOf(Offset.Zero) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragDelta by remember { mutableStateOf(Offset.Zero) }
+    var hoveredSlice by remember { mutableStateOf<SliceSpec?>(null) }
+    var hasDraggedOnce by remember { mutableStateOf(false) }
+
+    val activeSlices = remember(selectedMode, pickedFile?.category, selectedSubfolder) {
+        SliceCatalog.slicesFor(selectedMode, pickedFile, selectedSubfolder)
+    }
+
+    // Subtle looping upward arrow/ring animation teaching drag-to-slice right after picking a file
+    val hintTransition = rememberInfiniteTransition(label = "dragHint")
+    val hintProgress by hintTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "hintProgress",
+    )
+
     val subtitleText = when {
         isWorking -> "Working on your file locally..."
+        isDragging && hoveredSlice != null && hoveredSlice!!.enabled -> "Release to run: ${hoveredSlice!!.label}"
+        isDragging -> "Drag onto any slice of the Circle ↑"
+        pickedFile != null && !hasDraggedOnce -> "Drag your file up onto any slice — or tap a slice"
         pickedFile != null && fileCount > 1 -> "${pickedFile.displayName} + ${fileCount - 1} more"
         pickedFile != null -> "${pickedFile.displayName} · ${pickedFile.formattedSize}"
-        SliceCatalog.slicesFor(selectedMode, pickedFile).any { it.enabled } -> SliceCatalog.emptyHintFor(selectedMode)
+        selectedSubfolder != null -> "${selectedSubfolder.label} · tap center ← to go back"
         else -> SliceCatalog.emptyHintFor(selectedMode)
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .background(LemonYellow),
     ) {
-        AnimatedVisibility(
-            visible = appeared,
-            enter = fadeIn(tween(260)) + slideInVertically { -it / 2 },
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+            AnimatedVisibility(
+                visible = appeared,
+                enter = fadeIn(tween(260)) + slideInVertically { -it / 2 },
             ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        LemonHeaderLogo(modifier = Modifier.size(34.dp))
-                        Text(
-                            text = "Lemonn",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = LemonInk,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LemonHeaderLogo(modifier = Modifier.size(34.dp))
+                            Text(
+                                text = "Lemonn",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = LemonInk,
+                            )
+                        }
+                        AnimatedContent(
+                            targetState = subtitleText,
+                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                            label = "homeSubtitle",
+                        ) { text ->
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isWorking || pickedFile != null || isDragging) LemonInk else LemonInkMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    AnimatedContent(
-                        targetState = subtitleText,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "homeSubtitle",
-                    ) { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isWorking || pickedFile != null) LemonInk else LemonInkMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
 
-                NotificationBellButton(
-                    hasBadge = hasActiveNotifications,
-                    modifier = Modifier.tourAnchor(TourTarget.BELL, onTourAnchor),
-                    onClick = onNotificationsClick,
+                    NotificationBellButton(
+                        hasBadge = hasActiveNotifications,
+                        modifier = Modifier.tourAnchor(TourTarget.BELL, onTourAnchor),
+                        onClick = onNotificationsClick,
+                    )
+                }
+            }
+
+            ModeTabRow(
+                selectedMode = selectedMode,
+                onSelectMode = onSelectMode,
+                modifier = Modifier.tourAnchor(TourTarget.MODE_TABS, onTourAnchor),
+            )
+
+            AnimatedContent(
+                targetState = Triple(selectedMode, pickedFile?.category, selectedSubfolder),
+                transitionSpec = {
+                    (fadeIn(tween(200)) + scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                    )) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.94f))
+                },
+                label = "circleModeSwap",
+            ) { (mode, _, subfolder) ->
+                val slices = SliceCatalog.slicesFor(mode, pickedFile, subfolder)
+                LemonnCircleCanvas(
+                    slices = slices,
+                    selectedSliceId = selectedSliceId,
+                    hoveredSliceId = if (isDragging) hoveredSlice?.id else null,
+                    centerLabel = if (isDragging && hoveredSlice != null && hoveredSlice!!.enabled) {
+                        "→ ${hoveredSlice!!.label}"
+                    } else {
+                        null
+                    },
+                    isInSubfolder = subfolder != null && pickedFile == null,
+                    onCenterTap = onExitSubfolder,
+                    showDragTargetPulse = pickedFile != null && !isWorking && (!hasDraggedOnce || isDragging),
+                    onSliceTap = onSliceTap,
+                    isWorking = isWorking,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            circleBoundsInRoot = coords.boundsInRoot()
+                        }
+                        .tourAnchor(TourTarget.CIRCLE, onTourAnchor),
                 )
             }
-        }
 
-        ModeTabRow(
-            selectedMode = selectedMode,
-            onSelectMode = onSelectMode,
-            modifier = Modifier.tourAnchor(TourTarget.MODE_TABS, onTourAnchor),
-        )
+            // Animated upward drag-guide cue right after picking a file
+            if (pickedFile != null && !isWorking) {
+                if (!isDragging) {
+                    DragGuideArrow(
+                        progress = hintProgress,
+                        label = if (!hasDraggedOnce) "Drag file up to any slice" else "Drag up to convert again",
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(22.dp))
+                }
 
-        AnimatedContent(
-            targetState = selectedMode to pickedFile?.category,
-            transitionSpec = {
-                (fadeIn(tween(200)) + scaleIn(
-                    initialScale = 0.90f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                )) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.94f))
-            },
-            label = "circleModeSwap",
-        ) { (mode, _) ->
-            val slices = SliceCatalog.slicesFor(mode, pickedFile)
-            LemonnCircleCanvas(
-                slices = slices,
-                selectedSliceId = selectedSliceId,
-                onSliceTap = onSliceTap,
-                isWorking = isWorking,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tourAnchor(TourTarget.CIRCLE, onTourAnchor),
+                // Draggable File Chip (follows finger smoothly onto the 6-slice Circle!)
+                DraggableFileChip(
+                    file = pickedFile,
+                    fileCount = fileCount,
+                    isDragging = isDragging,
+                    onClear = onClearFile,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            chipTopLeftInRoot = coords.boundsInRoot().topLeft
+                        }
+                        .pointerInput(pickedFile.uri, activeSlices, circleBoundsInRoot) {
+                            detectDragGestures(
+                                onDragStart = { startOffset ->
+                                    isDragging = true
+                                    dragStartInRoot = chipTopLeftInRoot + startOffset
+                                    dragDelta = Offset.Zero
+                                    hoveredSlice = null
+                                    LemonnSound.play(SoundCue.BUTTON_TAP, HapticCue.LIGHT_TICK)
+                                },
+                                onDragEnd = {
+                                    val target = hoveredSlice
+                                    isDragging = false
+                                    dragDelta = Offset.Zero
+                                    hoveredSlice = null
+                                    if (target != null) {
+                                        hasDraggedOnce = true
+                                        if (target.enabled) {
+                                            LemonnSound.play(SoundCue.SLICE_TAP, HapticCue.LOCK_IN)
+                                            onSliceTap(target)
+                                        } else {
+                                            LemonnSound.play(SoundCue.UNAVAILABLE, HapticCue.ERROR_BUZZ)
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    dragDelta = Offset.Zero
+                                    hoveredSlice = null
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragDelta += amount
+                                    val fingerPoint = dragStartInRoot + dragDelta
+                                    val next = sliceAtRootPoint(fingerPoint, circleBoundsInRoot, activeSlices)
+                                    if (next?.id != hoveredSlice?.id) {
+                                        hoveredSlice = next
+                                        if (next != null) {
+                                            if (next.enabled) {
+                                                LemonnSound.play(SoundCue.SLICE_TAP, HapticCue.TAB_SNAP)
+                                            } else {
+                                                LemonnSound.play(SoundCue.UNAVAILABLE, HapticCue.ERROR_BUZZ)
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                )
+            }
+
+            LemonnPillButton(
+                text = when {
+                    isWorking -> "Cancel"
+                    pickedFile != null -> "Choose another file"
+                    else -> "Choose a file"
+                },
+                onClick = { if (isWorking) onCancelWork() else onChooseFile() },
+                enabled = true,
+                containerColor = if (isWorking || pickedFile != null) LemonCream else LemonInk,
+                contentColor = if (isWorking || pickedFile != null) LemonInk else LemonCream,
+                borderColor = LemonInk,
+                modifier = Modifier.tourAnchor(TourTarget.CHOOSE_FILE, onTourAnchor),
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            LemonnBannerAd(modifier = Modifier.fillMaxWidth())
+
+            BottomPillNav(
+                activeTab = BottomTab.CIRCLE,
+                onSelectTab = onSelectTab,
             )
         }
 
-        LemonnPillButton(
-            text = when {
-                isWorking -> "Cancel"
-                pickedFile != null -> "Choose another file"
-                else -> "Choose a file"
-            },
-            onClick = { if (isWorking) onCancelWork() else onChooseFile() },
-            enabled = true,
-            containerColor = if (isWorking) LemonCream else LemonInk,
-            contentColor = if (isWorking) LemonInk else LemonCream,
-            borderColor = LemonInk,
-            modifier = Modifier.tourAnchor(TourTarget.CHOOSE_FILE, onTourAnchor),
+        // Floating dragged file puck following the user's finger in screen space
+        if (isDragging && pickedFile != null) {
+            val ext = pickedFile.displayName.substringAfterLast('.', "").uppercase().take(4)
+                .ifEmpty { pickedFile.category.label.uppercase().take(4) }
+            Box(
+                modifier = Modifier
+                    .zIndex(50f)
+                    .offset {
+                        val x = (dragStartInRoot.x + dragDelta.x).roundToInt() - 150
+                        val y = (dragStartInRoot.y + dragDelta.y).roundToInt() - 56
+                        IntOffset(x, y)
+                    }
+                    .shadow(14.dp, RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (hoveredSlice?.enabled == true) LemonGreen else LemonInk)
+                    .border(2.5.dp, LemonYellow, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(LemonYellow)
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = ext,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = LemonInk,
+                        )
+                    }
+                    Text(
+                        text = if (hoveredSlice?.enabled == true) "Drop → ${hoveredSlice!!.label}" else pickedFile.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (hoveredSlice?.enabled == true) LemonInk else LemonCream,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DragGuideArrow(
+    progress: Float,
+    label: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val lift = (1f - progress) * 8f - 4f
+        val alpha = (1f - kotlin.math.abs(progress - 0.5f) * 2f).coerceIn(0.3f, 1f)
+        Text(
+            text = "↑",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = LemonInk.copy(alpha = alpha),
+            modifier = Modifier.offset(y = lift.dp).padding(end = 6.dp),
         )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        LemonnBannerAd(modifier = Modifier.fillMaxWidth())
-
-        BottomPillNav(
-            activeTab = BottomTab.CIRCLE,
-            onSelectTab = onSelectTab,
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = LemonInk.copy(alpha = 0.85f),
         )
+        Text(
+            text = "↑",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = LemonInk.copy(alpha = alpha),
+            modifier = Modifier.offset(y = lift.dp).padding(start = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun DraggableFileChip(
+    file: PickedFileInfo,
+    fileCount: Int,
+    isDragging: Boolean,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ext = file.displayName.substringAfterLast('.', "").uppercase().take(5)
+        .ifEmpty { file.category.label.uppercase().take(5) }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (isDragging) LemonCream.copy(alpha = 0.45f) else LemonCream)
+            .border(
+                width = 2.dp,
+                color = if (isDragging) LemonInk.copy(alpha = 0.35f) else LemonInk,
+                shape = RoundedCornerShape(18.dp),
+            )
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Extension badge
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(LemonInk)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = ext,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = LemonYellow,
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = if (fileCount > 1) "${file.displayName} + ${fileCount - 1} more" else file.displayName,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = LemonInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${file.formattedSize} · Hold & drag to a slice",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LemonInkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Tactile drag handle dots + clear button
+        Text(
+            text = "⋮⋮",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = LemonInk.copy(alpha = 0.65f),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClear)
+                .semantics { contentDescription = "Remove selected file" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "✕",
+                style = MaterialTheme.typography.labelMedium,
+                color = LemonInkMuted,
+            )
+        }
     }
 }
 
@@ -233,14 +534,12 @@ private fun LemonHeaderLogo(modifier: Modifier = Modifier) {
         )
         drawPath(path = body, color = LemonInk, style = Stroke(width = r * 0.14f, join = StrokeJoin.Round))
 
-        // Glossy specular highlight
         drawOval(
             color = Color.White.copy(alpha = 0.72f),
             topLeft = Offset(cx - r * 0.55f, cy - r * 0.50f),
             size = Size(r * 0.52f, r * 0.24f),
         )
 
-        // Stem + vibrant green leaf
         drawLine(
             color = Color(0xFF5E3A1E),
             start = Offset(cx + r * 0.04f, cy - h * 0.88f),
@@ -291,7 +590,6 @@ private fun NotificationBellButton(
                 close()
             }
             drawPath(bell, color = LemonInk, style = stroke)
-            // Small top finial & bottom clapper
             drawLine(
                 color = LemonInk,
                 start = Offset(w * 0.50f, h * 0.08f),
@@ -305,7 +603,7 @@ private fun NotificationBellButton(
                 sweepAngle = 180f,
                 useCenter = false,
                 topLeft = Offset(w * 0.40f, h * 0.70f),
-                size = androidx.compose.ui.geometry.Size(w * 0.20f, h * 0.18f),
+                size = Size(w * 0.20f, h * 0.18f),
                 style = stroke,
             )
         }
