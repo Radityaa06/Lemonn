@@ -10,10 +10,57 @@ struct RadialGeometry {
     static let wheelCanvasSize: CGFloat = 440
     static let gapDegrees: Double = 3.6
     static let hitMarginOuter: CGFloat = 30
+    static let minWheelScale: CGFloat = 0.70
+    static let maxWheelScale: CGFloat = 1.30
+    static let defaultWheelScale: CGFloat = 1.0
+
+    static func clampedScale(_ scale: CGFloat) -> CGFloat {
+        guard scale.isFinite else { return defaultWheelScale }
+        return min(maxWheelScale, max(minWheelScale, scale))
+    }
+
+    static func canvasSize(forScale scale: CGFloat) -> CGFloat {
+        round(wheelCanvasSize * clampedScale(scale))
+    }
+
+    static func outerRadius(forScale scale: CGFloat) -> CGFloat {
+        round(outerRadius * clampedScale(scale))
+    }
+
+    static func innerRadius(forScale scale: CGFloat) -> CGFloat {
+        round(innerRadius * clampedScale(scale))
+    }
+
+    static func hitMarginOuter(forScale scale: CGFloat) -> CGFloat {
+        round(hitMarginOuter * clampedScale(scale))
+    }
 
     /// Maps a point in top-left SwiftUI / flipped-AppKit coordinates to a wedge index `[0, count-1]`,
     /// returning `nil` inside the inner dead zone (`< innerRadius`) or outside the wheel.
-    static func segmentIndex(for point: CGPoint, center: CGPoint, count: Int) -> Int? {
+    static func segmentIndex(
+        for point: CGPoint,
+        center: CGPoint,
+        count: Int,
+        scale: CGFloat = defaultWheelScale
+    ) -> Int? {
+        segmentIndex(
+            for: point,
+            center: center,
+            count: count,
+            innerRadius: innerRadius(forScale: scale),
+            outerRadius: outerRadius(forScale: scale),
+            hitMarginOuter: hitMarginOuter(forScale: scale)
+        )
+    }
+
+    static func segmentIndex(
+        for point: CGPoint,
+        center: CGPoint,
+        count: Int,
+        innerRadius: CGFloat,
+        outerRadius: CGFloat,
+        hitMarginOuter: CGFloat
+    ) -> Int? {
         guard count > 0 else { return nil }
         let dx = point.x - center.x
         let dy = point.y - center.y

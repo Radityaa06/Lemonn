@@ -73,6 +73,53 @@ struct SettingsView: View {
                 Text("Hold Shift while dragging any file in Finder to open the Circle. Inside the Circle, press Shift + Command (Convert), Shift + Option (Tools), or Shift + Control (Actions). Press Escape to cancel.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Wheel Size")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text("\(Int(RadialGeometry.canvasSize(forScale: CGFloat(appState.wheelScale)))) pt · \(Int(round(appState.wheelScale * 100)))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Button("Reset") {
+                            appState.wheelScale = Double(RadialGeometry.defaultWheelScale)
+                        }
+                        .controlSize(.small)
+                        .disabled(abs(appState.wheelScale - Double(RadialGeometry.defaultWheelScale)) < 0.001)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            appState.wheelScale = Double(RadialGeometry.clampedScale(CGFloat(appState.wheelScale - 0.05)))
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Decrease wheel size")
+
+                        Slider(
+                            value: $appState.wheelScale,
+                            in: Double(RadialGeometry.minWheelScale)...Double(RadialGeometry.maxWheelScale),
+                            step: 0.05
+                        )
+                        .accessibilityLabel("Wheel Size")
+
+                        Button {
+                            appState.wheelScale = Double(RadialGeometry.clampedScale(CGFloat(appState.wheelScale + 0.05)))
+                        } label: {
+                            Image(systemName: "plus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Increase wheel size")
+                    }
+
+                    Text("Adjusts both the embedded Circle and the global floating wheel immediately.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Output Defaults") {
@@ -179,6 +226,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 460)
+        .frame(width: 560, height: 540)
     }
 }

@@ -94,6 +94,17 @@ final class AppState: ObservableObject {
     @Published var actionsModifier: DragModifierChoice = .control {
         didSet { savePreferencesIfReady() }
     }
+    @Published var wheelScale: Double = Double(RadialGeometry.defaultWheelScale) {
+        didSet {
+            let clamped = Double(RadialGeometry.clampedScale(CGFloat(wheelScale)))
+            if wheelScale != clamped {
+                wheelScale = clamped
+                return
+            }
+            savePreferencesIfReady()
+            radialController?.applyCurrentWheelScale()
+        }
+    }
     @Published var globalHotkeyPreset: GlobalHotkeyPreset = .controlSpace
     @Published var launchAtLogin: Bool = false
     @Published var hasCompletedOnboarding: Bool = false
@@ -138,6 +149,7 @@ final class AppState: ObservableObject {
         var convertModifier: DragModifierChoice
         var toolsModifier: DragModifierChoice
         var actionsModifier: DragModifierChoice
+        var wheelScale: Double?
     }
 
     init() {
@@ -157,6 +169,9 @@ final class AppState: ObservableObject {
             convertModifier = prefs.convertModifier
             toolsModifier = prefs.toolsModifier
             actionsModifier = prefs.actionsModifier
+            if let savedScale = prefs.wheelScale {
+                wheelScale = Double(RadialGeometry.clampedScale(CGFloat(savedScale)))
+            }
         }
         launchAtLogin = (SMAppService.mainApp.status == .enabled)
         hasCompletedOnboarding = Self.loadOnboardingCompleted(from: .standard)
@@ -199,7 +214,8 @@ final class AppState: ObservableObject {
             enableModifierDragWheel: enableModifierDragWheel,
             convertModifier: convertModifier,
             toolsModifier: toolsModifier,
-            actionsModifier: actionsModifier
+            actionsModifier: actionsModifier,
+            wheelScale: wheelScale
         )
         if let data = try? JSONEncoder().encode(prefs) {
             UserDefaults.standard.set(data, forKey: prefsDefaultsKey)

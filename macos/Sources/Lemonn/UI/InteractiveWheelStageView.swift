@@ -8,6 +8,14 @@ import UniformTypeIdentifiers
 struct InteractiveWheelStageView: View {
     @ObservedObject var appState: AppState
 
+    private var wheelScale: CGFloat {
+        RadialGeometry.clampedScale(CGFloat(appState.wheelScale))
+    }
+
+    private var wheelSize: CGFloat {
+        RadialGeometry.canvasSize(forScale: wheelScale)
+    }
+
     private var activeURLs: [URL] {
         if !appState.radialPreviewURLs.isEmpty {
             return appState.radialPreviewURLs
@@ -76,6 +84,7 @@ struct InteractiveWheelStageView: View {
                     InlineRadialWheelDisplay(appState: appState, recipes: recipes)
                     InlineWheelDropOverlay(
                         recipes: recipes,
+                        wheelScale: wheelScale,
                         onDragEntered: { urls, pt in
                             if !urls.isEmpty {
                                 appState.radialPreviewURLs = urls
@@ -111,9 +120,9 @@ struct InteractiveWheelStageView: View {
                             return true
                         }
                     )
-                    .frame(width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize)
+                    .frame(width: wheelSize, height: wheelSize)
                 }
-                .frame(width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize)
+                .frame(width: wheelSize, height: wheelSize)
 
                 Spacer(minLength: 4)
 
@@ -320,12 +329,13 @@ struct InteractiveWheelStageView: View {
     }
 
     private func updateInlineIndex(at flippedPoint: CGPoint) {
-        let half = RadialGeometry.wheelCanvasSize / 2
+        let half = wheelSize / 2
         let center = CGPoint(x: half, y: half)
         let next = RadialGeometry.segmentIndex(
             for: flippedPoint,
             center: center,
-            count: recipes.count
+            count: recipes.count,
+            scale: wheelScale
         )
         if next != appState.inlineWheelSelectedIndex {
             appState.inlineWheelSelectedIndex = next
@@ -344,7 +354,18 @@ struct InteractiveWheelStageView: View {
 private struct InlineRadialWheelDisplay: View {
     @ObservedObject var appState: AppState
     let recipes: [ConversionRecipe]
-    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
+    private var wheelScale: CGFloat {
+        RadialGeometry.clampedScale(CGFloat(appState.wheelScale))
+    }
+    private var wheelSize: CGFloat {
+        RadialGeometry.canvasSize(forScale: wheelScale)
+    }
+    private var outerRadius: CGFloat {
+        RadialGeometry.outerRadius(forScale: wheelScale)
+    }
+    private var innerRadius: CGFloat {
+        RadialGeometry.innerRadius(forScale: wheelScale)
+    }
 
     private var selectedRecipe: ConversionRecipe? {
         guard let idx = appState.inlineWheelSelectedIndex, recipes.indices.contains(idx) else { return nil }
@@ -364,12 +385,18 @@ private struct InlineRadialWheelDisplay: View {
     }
 
     var body: some View {
+        let scale = wheelScale
+        let size = wheelSize
+        let outerR = outerRadius
+        let innerR = innerRadius
+        let wedgePad = max(2, 3 * scale)
+        let selectedPop = max(3, 5 * scale)
         ZStack {
             Circle()
                 .fill(Color(white: 0.12).opacity(0.92))
-                .frame(width: RadialGeometry.outerRadius * 2 + 12, height: RadialGeometry.outerRadius * 2 + 12)
+                .frame(width: outerR * 2 + round(12 * scale), height: outerR * 2 + round(12 * scale))
                 .overlay(Circle().strokeBorder(modeAccent.opacity(0.35), lineWidth: 1.5))
-                .shadow(color: .black.opacity(0.32), radius: 20, y: 6)
+                .shadow(color: .black.opacity(0.32), radius: 20 * scale, y: 6 * scale)
 
             ForEach(Array(recipes.enumerated()), id: \.element.id) { idx, recipe in
                 let angles = RadialGeometry.angleRange(for: idx, count: recipes.count)
@@ -377,22 +404,22 @@ private struct InlineRadialWheelDisplay: View {
                 let mid = RadialGeometry.midpoint(
                     for: idx,
                     count: recipes.count,
-                    radius: (RadialGeometry.innerRadius + RadialGeometry.outerRadius) / 2.0,
-                    center: CGPoint(x: wheelSize / 2, y: wheelSize / 2)
+                    radius: (innerR + outerR) / 2.0,
+                    center: CGPoint(x: size / 2, y: size / 2)
                 )
 
                 ZStack {
                     RadialWedgeShape(
-                        innerRadius: RadialGeometry.innerRadius + 3,
-                        outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 5 : RadialGeometry.outerRadius,
+                        innerRadius: innerR + wedgePad,
+                        outerRadius: isSelected && recipe.isEnabled ? outerR + selectedPop : outerR,
                         startAngle: .degrees(angles.startDeg),
                         endAngle: .degrees(angles.endDeg)
                     )
                     .fill(!recipe.isEnabled ? Color.white.opacity(0.05) : (isSelected ? modeAccent.opacity(0.9) : Color.white.opacity(0.11)))
                     .overlay(
                         RadialWedgeShape(
-                            innerRadius: RadialGeometry.innerRadius + 3,
-                            outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 5 : RadialGeometry.outerRadius,
+                            innerRadius: innerR + wedgePad,
+                            outerRadius: isSelected && recipe.isEnabled ? outerR + selectedPop : outerR,
                             startAngle: .degrees(angles.startDeg),
                             endAngle: .degrees(angles.endDeg)
                         )
@@ -400,63 +427,64 @@ private struct InlineRadialWheelDisplay: View {
                     )
                     .animation(.easeOut(duration: 0.11), value: isSelected)
 
-                    VStack(spacing: 4) {
+                    VStack(spacing: max(2, 4 * scale)) {
                         Image(systemName: recipe.systemImage)
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: max(14, 22 * scale), weight: .semibold))
                             .foregroundStyle(!recipe.isEnabled ? .white.opacity(0.35) : (isSelected ? .white : modeAccent))
                         Text(recipe.title)
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: max(9.5, 13 * scale), weight: .bold))
                             .foregroundStyle(recipe.isEnabled ? .white : .white.opacity(0.45))
                             .lineLimit(1)
                     }
-                    .frame(width: 96)
+                    .frame(width: round(96 * scale))
                     .position(mid)
                 }
             }
 
             // Center hub
-            VStack(spacing: 5) {
+            VStack(spacing: max(2, 5 * scale)) {
                 if let selected = selectedRecipe {
                     Image(systemName: selected.systemImage)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: max(14, 22 * scale), weight: .bold))
                         .foregroundStyle(selected.isEnabled ? modeAccent : .red)
                     Text(selected.title)
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(.system(size: max(10.5, 14.5 * scale), weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(selected.disabledReason ?? selected.subtitle)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: max(8.5, 10.5 * scale)))
                         .foregroundStyle(selected.isEnabled ? Color.white.opacity(0.75) : Color.orange)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .frame(width: 112)
+                        .frame(width: round(112 * scale))
                 } else {
                     Image(systemName: appState.radialMode.systemImage)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: max(14, 22 * scale), weight: .semibold))
                         .foregroundStyle(modeAccent)
                     Text(appState.radialMode.rawValue)
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(.system(size: max(10.5, 14.5 * scale), weight: .bold))
                         .foregroundStyle(.white)
                     Text(activeURLs.isEmpty ? "Drop Files" : (activeURLs.count == 1 ? activeURLs[0].lastPathComponent : "\(activeURLs.count) files"))
-                        .font(.system(size: 10.5))
+                        .font(.system(size: max(8.5, 10.5 * scale)))
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
-                        .frame(width: 114)
+                        .frame(width: round(114 * scale))
                 }
             }
-            .frame(width: RadialGeometry.innerRadius * 2 - 4, height: RadialGeometry.innerRadius * 2 - 4)
+            .frame(width: innerR * 2 - 4, height: innerR * 2 - 4)
             .background(
                 Circle()
                     .fill(Color(white: 0.16))
                     .overlay(Circle().strokeBorder(modeAccent.opacity(0.7), lineWidth: 1.5))
             )
         }
-        .frame(width: wheelSize, height: wheelSize)
+        .frame(width: size, height: size)
     }
 }
 
 private struct InlineWheelDropOverlay: NSViewRepresentable {
     let recipes: [ConversionRecipe]
+    let wheelScale: CGFloat
     let onDragEntered: ([URL], CGPoint) -> Void
     let onDragUpdated: (CGPoint) -> Void
     let onDragExited: () -> Void
@@ -469,8 +497,8 @@ private struct InlineWheelDropOverlay: NSViewRepresentable {
         v.onDragExited = onDragExited
         v.onDropFiles = onDropFiles
         v.onClickPoint = { pt in
-            let half = RadialGeometry.wheelCanvasSize / 2
-            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count)
+            let half = RadialGeometry.canvasSize(forScale: wheelScale) / 2
+            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count, scale: wheelScale)
             if let idx, recipes.indices.contains(idx) {
                 let target = recipes[idx]
                 Task { @MainActor in
@@ -501,8 +529,8 @@ private struct InlineWheelDropOverlay: NSViewRepresentable {
         nsView.onDragExited = onDragExited
         nsView.onDropFiles = onDropFiles
         nsView.onClickPoint = { pt in
-            let half = RadialGeometry.wheelCanvasSize / 2
-            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count)
+            let half = RadialGeometry.canvasSize(forScale: wheelScale) / 2
+            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count, scale: wheelScale)
             if let idx, recipes.indices.contains(idx) {
                 let target = recipes[idx]
                 Task { @MainActor in

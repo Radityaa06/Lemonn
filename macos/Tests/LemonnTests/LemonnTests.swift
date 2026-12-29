@@ -182,6 +182,29 @@ struct LemonnTests {
         #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + midR), center: center, count: 6) == 3)
     }
 
+    @Test func radialGeometryScalingAndClamping() {
+        #expect(RadialGeometry.clampedScale(0.2) == RadialGeometry.minWheelScale)
+        #expect(RadialGeometry.clampedScale(3.0) == RadialGeometry.maxWheelScale)
+        #expect(RadialGeometry.clampedScale(.nan) == RadialGeometry.defaultWheelScale)
+
+        for scale in [RadialGeometry.minWheelScale, RadialGeometry.defaultWheelScale, RadialGeometry.maxWheelScale] {
+            let size = RadialGeometry.canvasSize(forScale: scale)
+            let half = size / 2
+            let center = CGPoint(x: half, y: half)
+            let innerR = RadialGeometry.innerRadius(forScale: scale)
+            let outerR = RadialGeometry.outerRadius(forScale: scale)
+            let margin = RadialGeometry.hitMarginOuter(forScale: scale)
+            let midR = (innerR + outerR) / 2
+
+            #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + innerR * 0.5), center: center, count: 6, scale: scale) == nil)
+            #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + outerR + margin + 10), center: center, count: 6, scale: scale) == nil)
+            #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half - midR), center: center, count: 6, scale: scale) == 0)
+            #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + midR), center: center, count: 6, scale: scale) == 3)
+        }
+        #expect(RadialGeometry.canvasSize(forScale: 0.70) < RadialGeometry.canvasSize(forScale: 1.0))
+        #expect(RadialGeometry.canvasSize(forScale: 1.30) > RadialGeometry.canvasSize(forScale: 1.0))
+    }
+
     @Test func builtInPresentationConversionHandlesPptxAndLegacyPpt() async throws {
         let tempDir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: tempDir) }

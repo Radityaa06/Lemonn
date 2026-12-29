@@ -90,16 +90,23 @@ final class RadialOverlayDropNSView: NSView {
 @MainActor
 final class RadialOverlayController: NSWindowController {
     private unowned let appState: AppState
-    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
-    private let dropHostView = RadialOverlayDropNSView(frame: NSRect(x: 0, y: 0, width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize))
+    private var wheelScale: CGFloat {
+        RadialGeometry.clampedScale(CGFloat(appState.wheelScale))
+    }
+    private var wheelSize: CGFloat {
+        RadialGeometry.canvasSize(forScale: wheelScale)
+    }
+    private let dropHostView: RadialOverlayDropNSView
     private var localMouseMonitor: Any?
     private var localKeyMonitor: Any?
     private var localFlagsMonitor: Any?
 
     init(appState: AppState) {
         self.appState = appState
+        let initialSize = RadialGeometry.canvasSize(forScale: CGFloat(appState.wheelScale))
+        self.dropHostView = RadialOverlayDropNSView(frame: NSRect(x: 0, y: 0, width: initialSize, height: initialSize))
         let panel = RadialOverlayPanel(
-            contentRect: NSRect(x: 0, y: 0, width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize),
+            contentRect: NSRect(x: 0, y: 0, width: initialSize, height: initialSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -221,6 +228,21 @@ final class RadialOverlayController: NSWindowController {
         installMouseMoveMonitor()
     }
 
+    func applyCurrentWheelScale() {
+        guard let window else { return }
+        let newSize = wheelSize
+        let oldFrame = window.frame
+        let center = NSPoint(x: oldFrame.midX, y: oldFrame.midY)
+        let screenFrame = (NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? NSScreen.main)?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        var x = center.x - newSize / 2
+        var y = center.y - newSize / 2
+        x = max(screenFrame.minX + 8, min(screenFrame.maxX - newSize - 8, x))
+        y = max(screenFrame.minY + 8, min(screenFrame.maxY - newSize - 8, y))
+        window.setFrame(NSRect(x: x, y: y, width: newSize, height: newSize), display: true)
+        dropHostView.needsLayout = true
+    }
+
     func hide() {
         removeMouseMoveMonitor()
         window?.orderOut(nil)
@@ -233,11 +255,13 @@ final class RadialOverlayController: NSWindowController {
             page: appState.radialPage,
             folder: appState.radialFolder
         )
-        let center = CGPoint(x: wheelSize / 2, y: wheelSize / 2)
+        let size = wheelSize
+        let center = CGPoint(x: size / 2, y: size / 2)
         let newIdx = RadialGeometry.segmentIndex(
             for: flippedPoint,
             center: center,
-            count: recipes.count
+            count: recipes.count,
+            scale: wheelScale
         )
         if newIdx != appState.radialSelectedIndex {
             appState.radialSelectedIndex = newIdx

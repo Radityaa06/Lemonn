@@ -25,7 +25,18 @@ struct RadialWheelView: View {
     let onSelectRecipe: (ConversionRecipe) -> Void
     let onCancel: () -> Void
 
-    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
+    private var wheelScale: CGFloat {
+        RadialGeometry.clampedScale(CGFloat(appState.wheelScale))
+    }
+    private var wheelSize: CGFloat {
+        RadialGeometry.canvasSize(forScale: wheelScale)
+    }
+    private var outerRadius: CGFloat {
+        RadialGeometry.outerRadius(forScale: wheelScale)
+    }
+    private var innerRadius: CGFloat {
+        RadialGeometry.innerRadius(forScale: wheelScale)
+    }
 
     private var recipes: [ConversionRecipe] {
         let urls = appState.radialPreviewURLs
@@ -51,10 +62,16 @@ struct RadialWheelView: View {
     }
 
     var body: some View {
+        let scale = wheelScale
+        let size = wheelSize
+        let outerR = outerRadius
+        let innerR = innerRadius
+        let wedgePad = max(2, 4 * scale)
+        let selectedPop = max(3, 6 * scale)
         ZStack {
             // Frosted circular glass backing
             VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
-                .frame(width: RadialGeometry.outerRadius * 2 + 16, height: RadialGeometry.outerRadius * 2 + 16)
+                .frame(width: outerR * 2 + round(16 * scale), height: outerR * 2 + round(16 * scale))
                 .clipShape(Circle())
                 .overlay(
                     Circle()
@@ -71,7 +88,7 @@ struct RadialWheelView: View {
                             lineWidth: 1.5
                         )
                 )
-                .shadow(color: .black.opacity(0.42), radius: 26, y: 10)
+                .shadow(color: .black.opacity(0.42), radius: 26 * scale, y: 10 * scale)
 
             // Wedge slices
             ForEach(Array(recipes.enumerated()), id: \.element.id) { idx, recipe in
@@ -80,22 +97,22 @@ struct RadialWheelView: View {
                 let mid = RadialGeometry.midpoint(
                     for: idx,
                     count: recipes.count,
-                    radius: (RadialGeometry.innerRadius + RadialGeometry.outerRadius) / 2.0 + 1,
-                    center: CGPoint(x: wheelSize / 2, y: wheelSize / 2)
+                    radius: (innerR + outerR) / 2.0 + 1,
+                    center: CGPoint(x: size / 2, y: size / 2)
                 )
 
                 ZStack {
                     RadialWedgeShape(
-                        innerRadius: RadialGeometry.innerRadius + 4,
-                        outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 6 : RadialGeometry.outerRadius,
+                        innerRadius: innerR + wedgePad,
+                        outerRadius: isSelected && recipe.isEnabled ? outerR + selectedPop : outerR,
                         startAngle: .degrees(angles.startDeg),
                         endAngle: .degrees(angles.endDeg)
                     )
                     .fill(wedgeFill(isSelected: isSelected, enabled: recipe.isEnabled))
                     .overlay(
                         RadialWedgeShape(
-                            innerRadius: RadialGeometry.innerRadius + 4,
-                            outerRadius: isSelected && recipe.isEnabled ? RadialGeometry.outerRadius + 6 : RadialGeometry.outerRadius,
+                            innerRadius: innerR + wedgePad,
+                            outerRadius: isSelected && recipe.isEnabled ? outerR + selectedPop : outerR,
                             startAngle: .degrees(angles.startDeg),
                             endAngle: .degrees(angles.endDeg)
                         )
@@ -106,22 +123,22 @@ struct RadialWheelView: View {
                     )
                     .animation(.easeOut(duration: 0.10), value: isSelected)
 
-                    VStack(spacing: 4) {
+                    VStack(spacing: max(2, 4 * scale)) {
                         Image(systemName: recipe.systemImage)
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: max(14, 22 * scale), weight: .semibold))
                             .foregroundStyle(iconColor(isSelected: isSelected, enabled: recipe.isEnabled))
                         Text(recipe.title)
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: max(9.5, 13 * scale), weight: .bold))
                             .foregroundStyle(labelColor(isSelected: isSelected, enabled: recipe.isEnabled))
                             .lineLimit(1)
                     }
-                    .frame(width: 96)
+                    .frame(width: round(96 * scale))
                     .position(mid)
                 }
                 .contentShape(
                     RadialWedgeShape(
-                        innerRadius: RadialGeometry.innerRadius + 4,
-                        outerRadius: RadialGeometry.outerRadius + 6,
+                        innerRadius: innerR + wedgePad,
+                        outerRadius: outerR + selectedPop,
                         startAngle: .degrees(angles.startDeg),
                         endAngle: .degrees(angles.endDeg)
                     )
@@ -137,40 +154,42 @@ struct RadialWheelView: View {
             // Center Hub
             centerHub
         }
-        .frame(width: wheelSize, height: wheelSize)
+        .frame(width: size, height: size)
     }
 
     private var centerHub: some View {
-        VStack(spacing: 5) {
+        let scale = wheelScale
+        let innerR = innerRadius
+        return VStack(spacing: max(2, 5 * scale)) {
             if let selected = selectedRecipe {
                 Image(systemName: selected.systemImage)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: max(14, 22 * scale), weight: .bold))
                     .foregroundStyle(selected.isEnabled ? modeAccent : .red)
                 Text(selected.title)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .font(.system(size: max(10.5, 14.5 * scale), weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(selected.disabledReason ?? selected.subtitle)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: max(8.5, 10.5 * scale)))
                     .foregroundStyle(selected.isEnabled ? Color.white.opacity(0.78) : Color.lemonAccent)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                    .frame(width: 112)
+                    .frame(width: round(112 * scale))
             } else {
                 Image(systemName: appState.radialMode.systemImage)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: max(14, 22 * scale), weight: .semibold))
                     .foregroundStyle(modeAccent)
                 Text(appState.radialMode.rawValue)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .font(.system(size: max(10.5, 14.5 * scale), weight: .bold))
                     .foregroundStyle(.white)
                 Text(centerSummary)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: max(8.5, 10.5 * scale)))
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
-                    .frame(width: 114)
+                    .frame(width: round(114 * scale))
             }
         }
-        .frame(width: RadialGeometry.innerRadius * 2 - 4, height: RadialGeometry.innerRadius * 2 - 4)
+        .frame(width: innerR * 2 - 4, height: innerR * 2 - 4)
         .background(
             Circle()
                 .fill(Color(white: 0.11).opacity(0.92))
