@@ -58,6 +58,7 @@ sealed interface UpdateState {
     data class NoApkInRelease(val tagName: String) : UpdateState
     data class Downloading(val version: String, val progressPercent: Int) : UpdateState
     data class ReadyToInstall(val version: String, val apkFile: File) : UpdateState
+    data class Installing(val version: String, val apkFile: File) : UpdateState
     data class Error(val message: String) : UpdateState
 }
 
@@ -121,6 +122,7 @@ object UpdateManager {
             "Downloading ${state.version}…"
         }
         is UpdateState.ReadyToInstall -> "Tap to install ${state.version}"
+        is UpdateState.Installing -> "Installing ${state.version}…"
         is UpdateState.Error -> state.message
     }
 
@@ -261,14 +263,29 @@ object UpdateManager {
             "${context.packageName}.fileprovider",
             apkFile,
         )
+        val currentTag = when (val s = _state.value) {
+            is UpdateState.ReadyToInstall -> s.version
+            is UpdateState.Installing -> s.version
+            else -> apkFile.nameWithoutExtension
+        }
+        _state.value = UpdateState.Installing(currentTag, apkFile)
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(installIntent) }
             .onFailure {
+                _state.value = UpdateState.ReadyToInstall(currentTag, apkFile)
                 Toast.makeText(context, "Could not open installer.", Toast.LENGTH_SHORT).show()
             }
+    }
+
+    /** Restores Installing -> ReadyToInstall if the user returns from Android's installer without completing it. */
+    fun resetInstallingIfCancelled() {
+        val current = _state.value
+        if (current is UpdateState.Installing) {
+            _state.value = UpdateState.ReadyToInstall(current.version, current.apkFile)
+        }
     }
 
     private fun isInsideUpdatesDir(context: Context, file: File): Boolean {

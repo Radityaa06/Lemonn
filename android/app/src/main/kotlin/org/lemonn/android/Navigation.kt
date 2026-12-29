@@ -81,6 +81,7 @@ import org.lemonn.android.ui.screens.PdfPagesScreen
 import org.lemonn.android.ui.screens.RenameScreen
 import org.lemonn.android.ui.screens.ResultScreen
 import org.lemonn.android.ui.screens.SettingsScreen
+import org.lemonn.android.ui.screens.UpdateOverlayScreen
 import org.lemonn.android.ui.screens.VideoTrimScreen
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
@@ -129,6 +130,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     val currentVersion = remember { UpdateManager.currentVersionName(context) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showPresetsDialog by remember { mutableStateOf(false) }
+    var updateOverlayDismissed by remember { mutableStateOf(false) }
     var targetSizeAction by remember { mutableStateOf<SliceAction?>(null) }
     var activeRepeatAction by remember { mutableStateOf<SliceAction?>(null) }
     var activeNotices by remember { mutableStateOf<List<ActiveNotice>>(emptyList()) }
@@ -187,6 +189,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
 
     LaunchedEffect(updateState) {
         refreshNotices()
+        if (updateState is UpdateState.Downloading || updateState is UpdateState.Installing) {
+            updateOverlayDismissed = false
+        }
     }
 
     fun shareUri(uri: Uri, mime: String, name: String) {
@@ -247,6 +252,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshNotices()
+                UpdateManager.resetInstallingIfCancelled()
                 allFilesAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
             }
         }
@@ -848,6 +854,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     settings = settings,
                     updateStatus = UpdateManager.statusLabel(updateState, currentVersion),
                     onUpdateClick = {
+                        updateOverlayDismissed = false
                         when (val s = updateState) {
                             is UpdateState.ReadyToInstall -> UpdateManager.installUpdate(context, s.apkFile)
                             else -> UpdateManager.checkAndDownloadIfAvailable(context, userInitiated = true)
@@ -1042,6 +1049,19 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                 LemonnSound.play(SoundCue.CLEAR_WHOOSH, HapticCue.LIGHT_TICK)
                 finishTour()
             },
+        )
+    }
+    // CGI Lemon updating screen — ONLY visible during GitHub APK download, ready, or install handoff.
+    val showUpdateOverlay = !updateOverlayDismissed && (
+        updateState is UpdateState.Downloading ||
+            updateState is UpdateState.ReadyToInstall ||
+            updateState is UpdateState.Installing
+        )
+    if (showUpdateOverlay) {
+        UpdateOverlayScreen(
+            state = updateState,
+            onInstallNow = { file -> UpdateManager.installUpdate(context, file) },
+            onDismissToBackground = { updateOverlayDismissed = true },
         )
     }
     }
