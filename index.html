@@ -179,7 +179,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 
 <section class="dark" id="download"><div class="wrap">
   <h2>Get Lemonn</h2>
-<div class="download-proof" aria-live="polite" aria-label="Website macOS download clicks">
+<div class="download-proof" aria-live="polite" aria-label="Website download clicks">
     <span class="count" id="download-count">—</span>
     <span class="label">Website download clicks</span>
     <p class="note" id="download-count-note">Loading website click count…</p>
@@ -295,7 +295,7 @@ const copy=document.querySelector(".copy");
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById("cmd").textContent);copy.textContent="Copied"}catch{copy.textContent="Select the text to copy it"}};
 
 const LEMONN_COUNTER_API="https://lemonn-download-counter.jyothiradithya6675.workers.dev";
-const macDownloadLink=document.querySelector('#download a.btn[href*="Lemonn-macOS-universal.zip"]');
+const downloadLinks=document.querySelectorAll('#download .dl a.btn[href]:not(.is-locked)');
 async function loadLemonnDownloadCount(){
   const count=document.getElementById("download-count");
   const note=document.getElementById("download-count-note");
@@ -307,22 +307,24 @@ async function loadLemonnDownloadCount(){
     const value=Number(data.clicks);
     if(!Number.isFinite(value))throw new Error("Invalid counter value");
     count.textContent=value.toLocaleString("en-IN");
-    note.textContent="Clicks on the macOS download button from this website. Every click is counted.";
+    note.textContent="Total clicks on available download buttons from this website.";
   }catch(error){
     count.textContent="—";
     note.textContent="Website download-click count temporarily unavailable.";
   }
 }
-if(macDownloadLink){
-  macDownloadLink.addEventListener("click",()=>{
-    fetch(LEMONN_COUNTER_API+"/api/click",{method:"POST",mode:"cors",cache:"no-store",keepalive:true}).then(async response=>{
-      if(!response.ok)throw new Error("Counter update failed");
-      const data=await response.json();
-      const count=document.getElementById("download-count");
-      if(count&&Number.isFinite(Number(data.clicks)))count.textContent=Number(data.clicks).toLocaleString("en-IN");
-    }).catch(()=>{});
+downloadLinks.forEach(link=>{
+  link.addEventListener("click",()=>{
+    fetch(LEMONN_COUNTER_API+"/api/click",{method:"POST",mode:"cors",cache:"no-store",keepalive:true})
+      .then(async response=>{
+        if(!response.ok)throw new Error("Counter update failed");
+        const data=await response.json();
+        const count=document.getElementById("download-count");
+        if(count&&Number.isFinite(Number(data.clicks)))count.textContent=Number(data.clicks).toLocaleString("en-IN");
+      })
+      .catch(()=>{});
   });
-}
+});
 loadLemonnDownloadCount();
 
 const supportForm=document.getElementById("support-form");
