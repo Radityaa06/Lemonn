@@ -861,6 +861,14 @@ struct LemonnTests {
         #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "https://github.com/Radityaa06/Lemonn/releases/download/v2.2.0/Lemonn-macOS-universal.zip")!) == true)
         #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "http://github.com/Radityaa06/Lemonn/releases/latest")!) == false)
         #expect(SecurityGuard.isTrustedUpdateURL(URL(string: "https://evil.example.com/Lemonn.zip")!) == false)
+
+        // Verify non-rate-limited web redirect fallback helpers
+        #expect(UpdateManager.extractTag(fromReleaseURL: URL(string: "https://github.com/Radityaa06/Lemonn/releases/tag/v1.1.2")!) == "v1.1.2")
+        #expect(UpdateManager.extractTag(fromReleaseURL: URL(string: "https://github.com/other/repo/releases/tag/v9.9.9")!) == nil)
+        #expect(UpdateManager.extractTag(fromReleaseURL: URL(string: "https://evil.example.com/Radityaa06/Lemonn/releases/tag/v9.9.9")!) == nil)
+        #expect(UpdateManager.extractTag(fromReleaseURL: URL(string: "https://github.com/Radityaa06/Lemonn/releases/latest")!) == nil)
+        #expect(UpdateManager.directDownloadURL(forTag: "v1.1.2")?.absoluteString == "https://github.com/Radityaa06/Lemonn/releases/download/v1.1.2/Lemonn-macOS-universal.zip")
+        #expect(UpdateManager.directDownloadURL(forTag: "v1.1.2/evil") == nil)
     }
 
     @Test func newBundleOCRAndQRAndCollageAndGIFAndSHA256() async throws {

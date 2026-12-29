@@ -18,11 +18,12 @@ struct AvailableRelease: Equatable {
 final class UpdateManager: ObservableObject {
     static let shared = UpdateManager()
 
-    static let repoSlug = "Radityaa06/Lemonn"
+    nonisolated static let repoSlug = "Radityaa06/Lemonn"
     static let latestAPIURL = URL(string: "https://api.github.com/repos/\(repoSlug)/releases/latest")!
+    static let latestWebURL = URL(string: "https://github.com/\(repoSlug)/releases/latest")!
     static let autoCheckDefaultsKey = "lemonn.autoCheckUpdates"
     static let silentUpdateDefaultsKey = "lemonn.silentAutoUpdate"
-    static let macAssetName = "Lemonn-macOS-universal.zip"
+    nonisolated static let macAssetName = "Lemonn-macOS-universal.zip"
 
     @Published var autoCheckEnabled: Bool {
         didSet { UserDefaults.standard.set(autoCheckEnabled, forKey: Self.autoCheckDefaultsKey) }
@@ -92,64 +93,187 @@ final class UpdateManager: ObservableObject {
         return false
     }
 
+    /// Extracts the release tag from a GitHub redirect URL like
+    /// `https://github.com/Radityaa06/Lemonn/releases/tag/v1.1.2`.
+    nonisolated static func extractTag(fromReleaseURL url: URL) -> String? {
+        guard SecurityGuard.isTrustedUpdateURL(url),
+              url.host?.lowercased() == "github.com" else {
+            return nil
+        }
+        let repoParts = repoSlug.split(separator: "/").map(String.init)
+        let parts = url.pathComponents
+        guard parts.count >= 6,
+              parts[0] == "/",
+              Array(parts[1...2]) == repoParts,
+              parts[3] == "releases",
+              parts[4] == "tag" else {
+            return nil
+        }
+        let tag = parts[5].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tag.isEmpty, tag.lowercased() != "latest" else { return nil }
+        return tag
+    }
+
+    nonisolated static func directDownloadURL(forTag tag: String) -> URL? {
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("/") else { return nil }
+        var comps = URLComponents()
+        comps.scheme = "https"
+        comps.host = "github.com"
+        comps.path = "/\(repoSlug)/releases/download/\(trimmed)/\(macAssetName)"
+        guard let url = comps.url, SecurityGuard.isTrustedUpdateURL(url) else { return nil }
+        return url
+    }
+
+    private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
+    private func fetchLatestReleaseViaAPI() async throws -> (release: AvailableRelease?, statusCode: Int?) {
+        var req = URLRequest(url: Self.latestAPIURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        req.setValue("Lemonn/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse else {
+            return (nil, nil)
+        }
+        guard http.statusCode == 200 else {
+            return (nil, http.statusCode)
+        }
+        let decoded = try JSONDecoder().decode(GitHubReleaseDTO.self, from: data)
+        let remoteVersion = decoded.tagName.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+        let asset = decoded.assets.first(where: { $0.name == Self.macAssetName })
+            ?? decoded.assets.first(where: { $0.name.lowercased().hasSuffix(".zip") && $0.name.lowercased().contains("mac") })
+        let release = AvailableRelease(
+            tagName: decoded.tagName,
+            version: remoteVersion,
+            notes: decoded.body ?? "",
+            htmlURL: URL(string: decoded.htmlURL) ?? Self.latestWebURL,
+            downloadURL: asset.flatMap { URL(string: $0.browserDownloadURL) },
+            assetName: asset?.name
+        )
+        return (release, 200)
+    }
+
+    /// Rate-limit-free fallback: inspects the 302 redirect on `github.com/<repo>/releases/latest`
+    /// and probes the direct asset URL without touching `api.github.com`'s 60 req/hr quota.
+    private func fetchLatestReleaseViaWebRedirect() async throws -> AvailableRelease {
+        let delegate = NoRedirectDelegate()
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+
+        var req = URLRequest(url: Self.latestWebURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        req.httpMethod = "HEAD"
+        req.setValue("Lemonn/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse,
+              let location = http.value(forHTTPHeaderField: "Location"),
+              let redirectURL = URL(string: location, relativeTo: Self.latestWebURL)?.absoluteURL,
+              let tag = Self.extractTag(fromReleaseURL: redirectURL) else {
+            throw ConverterError.failedToLoadInput("Could not determine latest version from GitHub.")
+        }
+
+        let remoteVersion = tag.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+        var verifiedDownload: URL?
+        if let candidate = Self.directDownloadURL(forTag: tag) {
+            var assetReq = URLRequest(url: candidate, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+            assetReq.httpMethod = "HEAD"
+            assetReq.setValue("Lemonn/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            if let (_, assetResp) = try? await session.data(for: assetReq),
+               let assetHTTP = assetResp as? HTTPURLResponse {
+                if assetHTTP.statusCode == 200 {
+                    verifiedDownload = candidate
+                } else if (300...399).contains(assetHTTP.statusCode),
+                          let loc = assetHTTP.value(forHTTPHeaderField: "Location"),
+                          let resolved = URL(string: loc, relativeTo: candidate)?.absoluteURL,
+                          SecurityGuard.isTrustedUpdateURL(resolved) {
+                    verifiedDownload = candidate
+                }
+            }
+        }
+
+        return AvailableRelease(
+            tagName: tag,
+            version: remoteVersion,
+            notes: "A new version of Lemonn is ready to install.",
+            htmlURL: redirectURL,
+            downloadURL: verifiedDownload,
+            assetName: verifiedDownload != nil ? Self.macAssetName : nil
+        )
+    }
+
     func checkForUpdates(userInitiated: Bool) async {
         guard !isChecking, !isDownloading else { return }
         isChecking = true
         if userInitiated { statusMessage = "Checking for updates..." }
         defer { isChecking = false }
 
+        var apiStatus: Int?
+        var resolvedRelease: AvailableRelease?
+
         do {
-            var req = URLRequest(url: Self.latestAPIURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            req.setValue("Lemonn/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                if userInitiated { statusMessage = "Could not reach GitHub Releases." }
-                return
-            }
+            let apiResult = try await fetchLatestReleaseViaAPI()
+            apiStatus = apiResult.statusCode
+            resolvedRelease = apiResult.release
+        } catch {
+            // Fall through to the non-rate-limited web redirect check.
+        }
 
-            let decoded = try JSONDecoder().decode(GitHubReleaseDTO.self, from: data)
-            let remoteVersion = decoded.tagName.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
-
-            if Self.isVersion(remoteVersion, newerThan: currentVersion) {
-                let asset = decoded.assets.first(where: { $0.name == Self.macAssetName })
-                    ?? decoded.assets.first(where: { $0.name.lowercased().hasSuffix(".zip") && $0.name.lowercased().contains("mac") })
-                let release = AvailableRelease(
-                    tagName: decoded.tagName,
-                    version: remoteVersion,
-                    notes: decoded.body ?? "",
-                    htmlURL: URL(string: decoded.htmlURL) ?? URL(string: "https://github.com/\(Self.repoSlug)/releases/latest")!,
-                    downloadURL: asset.flatMap { URL(string: $0.browserDownloadURL) },
-                    assetName: asset?.name
-                )
-                availableRelease = release
-                statusMessage = "Update available: \(release.tagName)"
-                if !userInitiated && silentAutoUpdate && release.downloadURL != nil {
-                    lastNotifiedTag = release.tagName
-                    await postSystemNotification(
-                        title: "Updating Lemonn to \(release.tagName)",
-                        body: "Installing silently in the background and relaunching..."
-                    )
-                    await downloadAndInstall(release)
-                } else if userInitiated || lastNotifiedTag != release.tagName {
-                    lastNotifiedTag = release.tagName
-                    await postSystemNotification(
-                        title: "Lemonn \(release.tagName) Available",
-                        body: "Click 'Check for Updates' in the Menu Bar to install the latest version."
-                    )
-                    if userInitiated {
-                        presentUpdateAlert(for: release)
+        if resolvedRelease == nil {
+            do {
+                resolvedRelease = try await fetchLatestReleaseViaWebRedirect()
+            } catch {
+                if userInitiated {
+                    if apiStatus == 403 || apiStatus == 429 {
+                        statusMessage = "GitHub API rate limit hit. Try again shortly."
+                    } else if let apiStatus {
+                        statusMessage = "Could not reach GitHub Releases (HTTP \(apiStatus))."
+                    } else {
+                        statusMessage = "Update check failed: \(error.localizedDescription)"
                     }
                 }
-            } else {
-                availableRelease = nil
+                return
+            }
+        }
+
+        guard let release = resolvedRelease else { return }
+
+        if Self.isVersion(release.version, newerThan: currentVersion) {
+            availableRelease = release
+            statusMessage = "Update available: \(release.tagName)"
+            if !userInitiated && silentAutoUpdate && release.downloadURL != nil {
+                lastNotifiedTag = release.tagName
+                await postSystemNotification(
+                    title: "Updating Lemonn to \(release.tagName)",
+                    body: "Installing silently in the background and relaunching..."
+                )
+                await downloadAndInstall(release)
+            } else if userInitiated || lastNotifiedTag != release.tagName {
+                lastNotifiedTag = release.tagName
+                await postSystemNotification(
+                    title: "Lemonn \(release.tagName) Available",
+                    body: "Click 'Check for Updates' in the Menu Bar to install the latest version."
+                )
                 if userInitiated {
-                    statusMessage = "You're up to date (v\(currentVersion))."
+                    presentUpdateAlert(for: release)
                 }
             }
-        } catch {
+        } else {
+            availableRelease = nil
             if userInitiated {
-                statusMessage = "Update check failed: \(error.localizedDescription)"
+                statusMessage = "You're up to date (v\(currentVersion))."
             }
         }
     }
