@@ -260,7 +260,7 @@ struct OptionsPanelView: View {
                 }
             }
 
-            Text("Supports TXT, RTF, HTML, DOC, DOCX, ODT, and Markdown natively. Office PPTX/XLSX/EPUB unlock automatically with LibreOffice/Pandoc.")
+            Text("Supports TXT, RTF, HTML, DOC, DOCX, ODT, Markdown, PPT & PPTX natively (no LibreOffice needed). LibreOffice unlocks pixel-exact layout for XLSX/KEY/Pages.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

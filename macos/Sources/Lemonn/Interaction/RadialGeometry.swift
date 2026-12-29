@@ -5,10 +5,11 @@ import CoreGraphics
 import Foundation
 
 struct RadialGeometry {
-    static let outerRadius: CGFloat = 148
-    static let innerRadius: CGFloat = 54
-    static let gapDegrees: Double = 4.0
-    static let hitMarginOuter: CGFloat = 28
+    static let outerRadius: CGFloat = 196
+    static let innerRadius: CGFloat = 72
+    static let wheelCanvasSize: CGFloat = 440
+    static let gapDegrees: Double = 3.6
+    static let hitMarginOuter: CGFloat = 30
 
     /// Maps a point in top-left SwiftUI / flipped-AppKit coordinates to a wedge index `[0, count-1]`,
     /// returning `nil` inside the inner dead zone (`< innerRadius`) or outside the wheel.

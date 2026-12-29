@@ -25,7 +25,7 @@ struct RadialWheelView: View {
     let onSelectRecipe: (ConversionRecipe) -> Void
     let onCancel: () -> Void
 
-    private let wheelSize: CGFloat = 340
+    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
 
     private var recipes: [ConversionRecipe] {
         let urls = appState.radialPreviewURLs
@@ -106,16 +106,16 @@ struct RadialWheelView: View {
                     )
                     .animation(.easeOut(duration: 0.10), value: isSelected)
 
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         Image(systemName: recipe.systemImage)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(iconColor(isSelected: isSelected, enabled: recipe.isEnabled))
                         Text(recipe.title)
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(labelColor(isSelected: isSelected, enabled: recipe.isEnabled))
                             .lineLimit(1)
                     }
-                    .frame(width: 68)
+                    .frame(width: 96)
                     .position(mid)
                 }
                 .contentShape(
@@ -141,33 +141,33 @@ struct RadialWheelView: View {
     }
 
     private var centerHub: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 5) {
             if let selected = selectedRecipe {
                 Image(systemName: selected.systemImage)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(selected.isEnabled ? modeAccent : .red)
                 Text(selected.title)
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 14.5, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(selected.disabledReason ?? selected.subtitle)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(selected.isEnabled ? Color.white.opacity(0.78) : Color.lemonAccent)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                    .frame(width: 84)
+                    .frame(width: 112)
             } else {
                 Image(systemName: appState.radialMode.systemImage)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(modeAccent)
                 Text(appState.radialMode.rawValue)
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 14.5, weight: .bold))
                     .foregroundStyle(.white)
                 Text(centerSummary)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
-                    .frame(width: 86)
+                    .frame(width: 114)
             }
         }
         .frame(width: RadialGeometry.innerRadius * 2 - 4, height: RadialGeometry.innerRadius * 2 - 4)

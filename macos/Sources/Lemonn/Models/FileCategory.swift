@@ -40,7 +40,7 @@ enum FileCategory: String, CaseIterable, Identifiable, Codable {
 
     static let documentExtensions: Set<String> = [
         "txt", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt", "md", "markdown", "webarchive",
-        "epub", "pptx", "xlsx", "pages", "key", "numbers"
+        "epub", "ppt", "pptx", "odp", "xlsx", "ods", "pages", "key", "numbers"
     ]
 
     static let videoExtensions: Set<String> = [

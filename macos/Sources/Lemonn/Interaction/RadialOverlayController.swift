@@ -90,8 +90,8 @@ final class RadialOverlayDropNSView: NSView {
 @MainActor
 final class RadialOverlayController: NSWindowController {
     private unowned let appState: AppState
-    private let wheelSize: CGFloat = 340
-    private let dropHostView = RadialOverlayDropNSView(frame: NSRect(x: 0, y: 0, width: 340, height: 340))
+    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
+    private let dropHostView = RadialOverlayDropNSView(frame: NSRect(x: 0, y: 0, width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize))
     private var localMouseMonitor: Any?
     private var localKeyMonitor: Any?
     private var localFlagsMonitor: Any?
@@ -99,7 +99,7 @@ final class RadialOverlayController: NSWindowController {
     init(appState: AppState) {
         self.appState = appState
         let panel = RadialOverlayPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false

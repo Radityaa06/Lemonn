@@ -111,9 +111,9 @@ struct InteractiveWheelStageView: View {
                             return true
                         }
                     )
-                    .frame(width: 340, height: 340)
+                    .frame(width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize)
                 }
-                .frame(width: 340, height: 340)
+                .frame(width: RadialGeometry.wheelCanvasSize, height: RadialGeometry.wheelCanvasSize)
 
                 Spacer(minLength: 4)
 
@@ -320,7 +320,8 @@ struct InteractiveWheelStageView: View {
     }
 
     private func updateInlineIndex(at flippedPoint: CGPoint) {
-        let center = CGPoint(x: 170, y: 170)
+        let half = RadialGeometry.wheelCanvasSize / 2
+        let center = CGPoint(x: half, y: half)
         let next = RadialGeometry.segmentIndex(
             for: flippedPoint,
             center: center,
@@ -343,7 +344,7 @@ struct InteractiveWheelStageView: View {
 private struct InlineRadialWheelDisplay: View {
     @ObservedObject var appState: AppState
     let recipes: [ConversionRecipe]
-    private let wheelSize: CGFloat = 340
+    private let wheelSize: CGFloat = RadialGeometry.wheelCanvasSize
 
     private var selectedRecipe: ConversionRecipe? {
         guard let idx = appState.inlineWheelSelectedIndex, recipes.indices.contains(idx) else { return nil }
@@ -399,48 +400,48 @@ private struct InlineRadialWheelDisplay: View {
                     )
                     .animation(.easeOut(duration: 0.11), value: isSelected)
 
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         Image(systemName: recipe.systemImage)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(!recipe.isEnabled ? .white.opacity(0.35) : (isSelected ? .white : modeAccent))
                         Text(recipe.title)
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(recipe.isEnabled ? .white : .white.opacity(0.45))
                             .lineLimit(1)
                     }
-                    .frame(width: 68)
+                    .frame(width: 96)
                     .position(mid)
                 }
             }
 
             // Center hub
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 if let selected = selectedRecipe {
                     Image(systemName: selected.systemImage)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(selected.isEnabled ? modeAccent : .red)
                     Text(selected.title)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(selected.disabledReason ?? selected.subtitle)
-                        .font(.system(size: 9))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(selected.isEnabled ? Color.white.opacity(0.75) : Color.orange)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .frame(width: 84)
+                        .frame(width: 112)
                 } else {
                     Image(systemName: appState.radialMode.systemImage)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(modeAccent)
                     Text(appState.radialMode.rawValue)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
                     Text(activeURLs.isEmpty ? "Drop Files" : (activeURLs.count == 1 ? activeURLs[0].lastPathComponent : "\(activeURLs.count) files"))
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
-                        .frame(width: 86)
+                        .frame(width: 114)
                 }
             }
             .frame(width: RadialGeometry.innerRadius * 2 - 4, height: RadialGeometry.innerRadius * 2 - 4)
@@ -468,7 +469,8 @@ private struct InlineWheelDropOverlay: NSViewRepresentable {
         v.onDragExited = onDragExited
         v.onDropFiles = onDropFiles
         v.onClickPoint = { pt in
-            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: 170, y: 170), count: recipes.count)
+            let half = RadialGeometry.wheelCanvasSize / 2
+            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count)
             if let idx, recipes.indices.contains(idx) {
                 let target = recipes[idx]
                 Task { @MainActor in
@@ -499,7 +501,8 @@ private struct InlineWheelDropOverlay: NSViewRepresentable {
         nsView.onDragExited = onDragExited
         nsView.onDropFiles = onDropFiles
         nsView.onClickPoint = { pt in
-            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: 170, y: 170), count: recipes.count)
+            let half = RadialGeometry.wheelCanvasSize / 2
+            let idx = RadialGeometry.segmentIndex(for: pt, center: CGPoint(x: half, y: half), count: recipes.count)
             if let idx, recipes.indices.contains(idx) {
                 let target = recipes[idx]
                 Task { @MainActor in

@@ -169,15 +169,68 @@ struct LemonnTests {
     }
 
     @Test func radialGeometryHitTesting() {
-        let center = CGPoint(x: 170, y: 170)
-        // Inside inner dead zone (< 54 pt)
-        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: 170, y: 190), center: center, count: 6) == nil)
+        let half = RadialGeometry.wheelCanvasSize / 2
+        let center = CGPoint(x: half, y: half)
+        // Inside inner dead zone (< innerRadius)
+        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + 20), center: center, count: 6) == nil)
         // Outside outer boundary
-        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: 170, y: 390), center: center, count: 6) == nil)
-        // 12 o'clock top (100 pt above center) -> index 0
-        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: 170, y: 70), center: center, count: 6) == 0)
-        // 6 o'clock bottom (100 pt below center) -> index 3 (for 6 segments)
-        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: 170, y: 270), center: center, count: 6) == 3)
+        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + RadialGeometry.outerRadius + RadialGeometry.hitMarginOuter + 20), center: center, count: 6) == nil)
+        // 12 o'clock top (mid-radius above center) -> index 0
+        let midR = (RadialGeometry.innerRadius + RadialGeometry.outerRadius) / 2
+        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half - midR), center: center, count: 6) == 0)
+        // 6 o'clock bottom (mid-radius below center) -> index 3 (for 6 segments)
+        #expect(RadialGeometry.segmentIndex(for: CGPoint(x: half, y: half + midR), center: center, count: 6) == 3)
+    }
+
+    @Test func builtInPresentationConversionHandlesPptxAndLegacyPpt() async throws {
+        let tempDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        #expect(FileCategory.detect(for: tempDir.appendingPathComponent("deck.ppt")) == .document)
+        #expect(FileCategory.detect(for: tempDir.appendingPathComponent("deck.pptx")) == .document)
+
+        // Build a minimal real .pptx ZIP package with 2 slides
+        let pkgDir = tempDir.appendingPathComponent("pptx_src", isDirectory: true)
+        let slidesDir = pkgDir.appendingPathComponent("ppt/slides", isDirectory: true)
+        try FileManager.default.createDirectory(at: slidesDir, withIntermediateDirectories: true)
+        let slide1 = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Hello Lemonn</a:t></a:r></a:p><a:p><a:r><a:t>Slide one bullet</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+        </p:sld>
+        """
+        try slide1.write(to: slidesDir.appendingPathComponent("slide1.xml"), atomically: true, encoding: .utf8)
+        let pptxURL = tempDir.appendingPathComponent("sample.pptx")
+        let zipProc = Process()
+        zipProc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zipProc.currentDirectoryURL = pkgDir
+        zipProc.arguments = ["-rq", pptxURL.path, "."]
+        try zipProc.run()
+        zipProc.waitUntilExit()
+        #expect(zipProc.terminationStatus == 0)
+
+        let outTxt = tempDir.appendingPathComponent("sample.txt")
+        _ = try await DocumentEngine.convertPresentationBuiltIn(inputURL: pptxURL, outputURL: outTxt, inputExt: "pptx", targetFormat: .txt)
+        let txtContent = try String(contentsOf: outTxt, encoding: .utf8)
+        #expect(txtContent.contains("Hello Lemonn"))
+        #expect(txtContent.contains("Slide one bullet"))
+
+        let outHtml = tempDir.appendingPathComponent("sample.html")
+        _ = try await DocumentEngine.convertPresentationBuiltIn(inputURL: pptxURL, outputURL: outHtml, inputExt: "pptx", targetFormat: .html)
+        let htmlContent = try String(contentsOf: outHtml, encoding: .utf8)
+        #expect(htmlContent.contains("Slide 1 of 1"))
+        #expect(htmlContent.contains("Hello Lemonn"))
+
+        // Legacy .ppt binary with UTF-16LE text run
+        let legacyURL = tempDir.appendingPathComponent("legacy.ppt")
+        var raw = Data([0xD0, 0xCF, 0x11, 0xE0, 0x00, 0x00])
+        raw.append("Quarterly Presentation Title".data(using: .utf16LittleEndian)!)
+        raw.append(Data([0x00, 0x00, 0x00, 0x00]))
+        try raw.write(to: legacyURL)
+        let legacyOut = tempDir.appendingPathComponent("legacy.txt")
+        _ = try await DocumentEngine.convertPresentationBuiltIn(inputURL: legacyURL, outputURL: legacyOut, inputExt: "ppt", targetFormat: .txt)
+        let legacyTxt = try String(contentsOf: legacyOut, encoding: .utf8)
+        #expect(legacyTxt.contains("Quarterly Presentation Title"))
     }
 
     @Test func capabilityResolverModesAndOutputVerifier() async throws {

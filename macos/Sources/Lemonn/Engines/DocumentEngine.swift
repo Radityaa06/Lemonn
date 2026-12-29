@@ -60,7 +60,7 @@ private final class HTMLPDFRenderer: NSObject, WKNavigationDelegate {
 
 struct DocumentEngine {
     private static let textutilFormats: Set<String> = ["txt", "rtf", "rtfd", "html", "htm", "doc", "docx", "odt", "webarchive"]
-    private static let officeFormats: Set<String> = ["pptx", "xlsx", "ods", "odp", "pages", "key", "numbers"]
+    private static let officeFormats: Set<String> = ["ppt", "pptx", "xlsx", "ods", "odp", "pages", "key", "numbers"]
 
     static func convert(
         inputURL: URL,
@@ -69,7 +69,7 @@ struct DocumentEngine {
     ) async throws -> URL {
         let inputExt = inputURL.pathExtension.lowercased()
 
-        // Optional LibreOffice for complex Office / EPUB conversions
+        // Tier 1: Optional LibreOffice for pixel-exact Office -> PDF when installed
         if officeFormats.contains(inputExt) {
             if let soffice = ExternalTools.shared.sofficePath, targetFormat == .pdf {
                 let outDir = outputURL.deletingLastPathComponent()
@@ -86,6 +86,17 @@ struct DocumentEngine {
                 }
                 return outputURL
             }
+
+            // Tier 2: Built-in pure-Swift PPTX & legacy PPT engine (works with ZERO external tools!)
+            if inputExt == "pptx" || inputExt == "ppt" {
+                return try await convertPresentationBuiltIn(
+                    inputURL: inputURL,
+                    outputURL: outputURL,
+                    inputExt: inputExt,
+                    targetFormat: targetFormat
+                )
+            }
+
             throw ConverterError.missingOptionalTool(
                 tool: "LibreOffice (soffice)",
                 brewFormula: "--cask libreoffice",
@@ -301,5 +312,342 @@ struct DocumentEngine {
             result = regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "<code>$1</code>")
         }
         return result
+    }
+
+    // MARK: - Built-in Pure-Swift PPTX & Legacy PPT Engine (Zero LibreOffice Required)
+
+    struct ParsedSlide {
+        let index: Int
+        var title: String
+        var lines: [String]
+        var notes: [String]
+        var imageFileURLs: [URL]
+    }
+
+    static func convertPresentationBuiltIn(
+        inputURL: URL,
+        outputURL: URL,
+        inputExt: String,
+        targetFormat: DocumentOutputFormat
+    ) async throws -> URL {
+        let title = inputURL.deletingPathExtension().lastPathComponent
+        let workDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lemonn_ppt_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workDir) }
+
+        let slides: [ParsedSlide]
+        if inputExt == "pptx" {
+            slides = try await extractPptxSlides(from: inputURL, workDir: workDir)
+        } else {
+            slides = try extractLegacyPptSlides(from: inputURL, title: title)
+        }
+
+        if targetFormat == .txt {
+            let text = renderSlidesToText(slides, title: title)
+            try text.write(to: outputURL, atomically: true, encoding: .utf8)
+            return outputURL
+        }
+
+        let html = renderSlidesToHTML(slides, title: title, workDir: workDir)
+        if targetFormat == .html {
+            try html.write(to: outputURL, atomically: true, encoding: .utf8)
+            return outputURL
+        }
+
+        if targetFormat == .pdf {
+            let pdfData = try await renderHTMLToPDF(html: html, baseURL: workDir)
+            try pdfData.write(to: outputURL)
+            return outputURL
+        }
+
+        // rtf, doc, docx, odt via built-in macOS textutil
+        let tmpHTML = workDir.appendingPathComponent("slides.html")
+        try html.write(to: tmpHTML, atomically: true, encoding: .utf8)
+        return try await runTextUtil(inputURL: tmpHTML, outputURL: outputURL, targetExt: targetFormat.fileExtension)
+    }
+
+    static func extractPptxSlides(from inputURL: URL, workDir: URL) async throws -> [ParsedSlide] {
+        _ = try await ExternalTools.shared.runProcess(
+            executable: "/usr/bin/unzip",
+            arguments: ["-q", "-o", inputURL.path, "-d", workDir.path]
+        )
+        let slidesDir = workDir.appendingPathComponent("ppt/slides", isDirectory: true)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: slidesDir.path) else {
+            return [ParsedSlide(index: 1, title: inputURL.deletingPathExtension().lastPathComponent, lines: ["No slide XML found inside presentation."], notes: [], imageFileURLs: [])]
+        }
+
+        let slideFiles = try fm.contentsOfDirectory(at: slidesDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "xml" && $0.lastPathComponent.lowercased().hasPrefix("slide") }
+            .sorted { a, b in
+                let na = Int(a.deletingPathExtension().lastPathComponent.filter(\.isNumber)) ?? 0
+                let nb = Int(b.deletingPathExtension().lastPathComponent.filter(\.isNumber)) ?? 0
+                return na < nb
+            }
+
+        var parsed: [ParsedSlide] = []
+        for (idx, slideURL) in slideFiles.enumerated() {
+            let slideNum = Int(slideURL.deletingPathExtension().lastPathComponent.filter(\.isNumber)) ?? (idx + 1)
+            let data = try Data(contentsOf: slideURL)
+            let textParser = SlideXMLParagraphParser(data: data)
+            let paragraphs = textParser.parse()
+
+            let firstTitle = paragraphs.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Slide \(slideNum)"
+            let bodyLines = Array(paragraphs.dropFirst()).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+            // Parse optional speaker notes
+            let notesURL = workDir.appendingPathComponent("ppt/notesSlides/notesSlide\(slideNum).xml")
+            var notes: [String] = []
+            if let notesData = try? Data(contentsOf: notesURL) {
+                notes = SlideXMLParagraphParser(data: notesData).parse().filter { line in
+                    let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return !t.isEmpty && Int(t) == nil
+                }
+            }
+
+            // Parse optional embedded slide images via relationship file
+            var images: [URL] = []
+            let relsURL = workDir.appendingPathComponent("ppt/slides/_rels/slide\(slideNum).xml.rels")
+            if let relsData = try? Data(contentsOf: relsURL) {
+                let targets = SlideRelsImageParser(data: relsData).parse()
+                for target in targets {
+                    let normalized = target.replacingOccurrences(of: "../", with: "ppt/")
+                    let imgURL = workDir.appendingPathComponent(normalized)
+                    if fm.fileExists(atPath: imgURL.path) {
+                        images.append(imgURL)
+                    }
+                }
+            }
+
+            parsed.append(ParsedSlide(index: slideNum, title: firstTitle, lines: bodyLines, notes: notes, imageFileURLs: images))
+        }
+
+        if parsed.isEmpty {
+            return [ParsedSlide(index: 1, title: inputURL.deletingPathExtension().lastPathComponent, lines: ["Presentation contains no readable slides."], notes: [], imageFileURLs: [])]
+        }
+        return parsed
+    }
+
+    static func extractLegacyPptSlides(from inputURL: URL, title: String) throws -> [ParsedSlide] {
+        let data = try Data(contentsOf: inputURL)
+        let ignoredTerms: Set<String> = [
+            "root entry", "current user", "powerpoint document", "summaryinformation",
+            "documentsummaryinformation", "pictures", "times new roman", "calibri", "arial",
+            "comic sans ms", "courier new", "ms sans serif", "wingdings", "symbol",
+            "tahoma", "verdana", "georgia", "cambria", "segoe ui", "microsoft powerpoint",
+            "blank presentation", "default design", "click to edit master"
+        ]
+
+        var collected: [String] = []
+        var seen = Set<String>()
+
+        func pushCandidate(_ raw: String) {
+            let trimmed = raw
+                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 4, trimmed.count <= 400 else { return }
+            let lower = trimmed.lowercased()
+            if ignoredTerms.contains(lower) { return }
+            if lower.hasPrefix("http://schemas.") || lower.hasPrefix("urn:") || lower.hasPrefix("ppt/") { return }
+            let letters = trimmed.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
+            guard letters >= 3, Double(letters) / Double(max(1, trimmed.count)) >= 0.45 else { return }
+            if seen.insert(lower).inserted {
+                collected.append(trimmed)
+            }
+        }
+
+        // Pass 1: Extract UTF-16LE text runs (PowerPoint 97-2003 TextCharsAtom)
+        let bytes = [UInt8](data)
+        var i = 0
+        var utf16Buf: [UInt16] = []
+        while i + 1 < bytes.count {
+            let unit = UInt16(bytes[i]) | (UInt16(bytes[i + 1]) << 8)
+            let isPrintable = (unit >= 0x20 && unit <= 0x7E) || (unit >= 0x00A0 && unit <= 0x024F) || unit == 0x09
+            if isPrintable {
+                utf16Buf.append(unit)
+                i += 2
+            } else {
+                if utf16Buf.count >= 4 {
+                    pushCandidate(String(utf16CodeUnits: utf16Buf, count: utf16Buf.count))
+                }
+                utf16Buf.removeAll(keepingCapacity: true)
+                i += (unit == 0x000A || unit == 0x000D) ? 2 : 1
+            }
+        }
+        if utf16Buf.count >= 4 {
+            pushCandidate(String(utf16CodeUnits: utf16Buf, count: utf16Buf.count))
+        }
+
+        // Pass 2: Extract ASCII text runs (PowerPoint 97-2003 TextBytesAtom)
+        if collected.count < 3 {
+            var asciiBuf: [UInt8] = []
+            for b in bytes {
+                if b >= 0x20 && b <= 0x7E {
+                    asciiBuf.append(b)
+                } else {
+                    if asciiBuf.count >= 6, let s = String(bytes: asciiBuf, encoding: .ascii) {
+                        pushCandidate(s)
+                    }
+                    asciiBuf.removeAll(keepingCapacity: true)
+                }
+            }
+            if asciiBuf.count >= 6, let s = String(bytes: asciiBuf, encoding: .ascii) {
+                pushCandidate(s)
+            }
+        }
+
+        if collected.isEmpty {
+            return [ParsedSlide(
+                index: 1,
+                title: title,
+                lines: ["Legacy .ppt binary contained no extractable text. Install LibreOffice for exact visual slide rendering."],
+                notes: [],
+                imageFileURLs: []
+            )]
+        }
+
+        // Group clean text runs into readable slide-sized cards (~8 lines per page)
+        let chunkSize = 8
+        var slides: [ParsedSlide] = []
+        var offset = 0
+        var idx = 1
+        while offset < collected.count {
+            let slice = Array(collected[offset..<min(collected.count, offset + chunkSize)])
+            slides.append(ParsedSlide(index: idx, title: slice.first ?? title, lines: Array(slice.dropFirst()), notes: [], imageFileURLs: []))
+            offset += chunkSize
+            idx += 1
+        }
+        return slides
+    }
+
+    private static func renderSlidesToText(_ slides: [ParsedSlide], title: String) -> String {
+        var out: [String] = [title, String(repeating: "=", count: max(12, title.count)), ""]
+        for s in slides {
+            out.append("--- Slide \(s.index): \(s.title) ---")
+            for line in s.lines {
+                out.append("• \(line)")
+            }
+            if !s.notes.isEmpty {
+                out.append("")
+                out.append("Notes: \(s.notes.joined(separator: " "))")
+            }
+            out.append("")
+        }
+        return out.joined(separator: "\n")
+    }
+
+    private static func renderSlidesToHTML(_ slides: [ParsedSlide], title: String, workDir: URL) -> String {
+        let cards = slides.map { s -> String in
+            let bullets = s.lines.map { "<li>\(escapeHTML($0))</li>" }.joined(separator: "\n")
+            let images = s.imageFileURLs.map { url -> String in
+                let rel = url.path.replacingOccurrences(of: workDir.path + "/", with: "")
+                return "<img class=\"slide-img\" src=\"\(escapeHTML(rel))\" alt=\"Slide image\" />"
+            }.joined(separator: "\n")
+            let notesBlock = s.notes.isEmpty ? "" : "<div class=\"notes\"><strong>Speaker Notes:</strong> \(escapeHTML(s.notes.joined(separator: " ")))</div>"
+            return """
+            <section class="slide">
+              <div class="slide-meta">Slide \(s.index) of \(slides.count)</div>
+              <h1>\(escapeHTML(s.title))</h1>
+              \(bullets.isEmpty ? "" : "<ul>\(bullets)</ul>")
+              \(images)
+              \(notesBlock)
+            </section>
+            """
+        }.joined(separator: "\n")
+
+        return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <title>\(escapeHTML(title))</title>
+        <style>
+          @page { size: 11in 6.2in; margin: 0.35in; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; margin: 0; background: #ffffff; color: #1d1d1f; }
+          .slide { page-break-after: always; padding: 34px 44px; min-height: 5.2in; box-sizing: border-box; border: 1px solid #e6e4de; border-radius: 14px; background: linear-gradient(180deg,#fffdf8,#f8f5ec); margin-bottom: 18px; }
+          .slide:last-child { page-break-after: auto; }
+          .slide-meta { font-size: 9pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8c6d00; margin-bottom: 10px; }
+          h1 { font-size: 24pt; line-height: 1.2; margin: 0 0 18px 0; color: #181816; }
+          ul { margin: 0; padding-left: 22px; font-size: 14pt; line-height: 1.55; }
+          li { margin-bottom: 8px; }
+          .slide-img { max-width: 100%; max-height: 2.8in; border-radius: 8px; margin-top: 14px; display: block; }
+          .notes { margin-top: 18px; padding-top: 10px; border-top: 1px dashed #d6d2c6; font-size: 9.5pt; color: #57534e; }
+        </style>
+        </head>
+        <body>\(cards)</body>
+        </html>
+        """
+    }
+}
+
+private final class SlideXMLParagraphParser: NSObject, XMLParserDelegate {
+    private let data: Data
+    private var paragraphs: [String] = []
+    private var inParagraph = false
+    private var inTextNode = false
+    private var currentParagraph = ""
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    func parse() -> [String] {
+        let parser = XMLParser(data: data)
+        parser.delegate = self
+        parser.parse()
+        return paragraphs
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        if elementName == "a:p" || elementName.hasSuffix(":p") {
+            inParagraph = true
+            currentParagraph = ""
+        } else if inParagraph && (elementName == "a:t" || elementName.hasSuffix(":t")) {
+            inTextNode = true
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if inTextNode {
+            currentParagraph += string
+        }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        if elementName == "a:t" || elementName.hasSuffix(":t") {
+            inTextNode = false
+        } else if elementName == "a:p" || elementName.hasSuffix(":p") {
+            let trimmed = currentParagraph.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                paragraphs.append(trimmed)
+            }
+            inParagraph = false
+            currentParagraph = ""
+        }
+    }
+}
+
+private final class SlideRelsImageParser: NSObject, XMLParserDelegate {
+    private let data: Data
+    private var imageTargets: [String] = []
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    func parse() -> [String] {
+        let parser = XMLParser(data: data)
+        parser.delegate = self
+        parser.parse()
+        return imageTargets
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        guard elementName == "Relationship",
+              let type = attributeDict["Type"],
+              type.contains("/image"),
+              let target = attributeDict["Target"] else { return }
+        imageTargets.append(target)
     }
 }
