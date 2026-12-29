@@ -576,4 +576,189 @@ object PdfEngine {
             }
         }
     }
+
+    /** Renders compact thumbnails for the interactive PDF page manager (up to 40 pages). */
+    fun renderThumbnails(context: Context, inputUri: Uri, maxPages: Int = 40): Pair<Int, List<Bitmap>> {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val total = renderer.pageCount
+                val take = total.coerceAtMost(maxPages)
+                val thumbs = ArrayList<Bitmap>(take)
+                for (i in 0 until take) {
+                    val page = renderer.openPage(i)
+                    val targetW = 240
+                    val targetH = ((targetW.toFloat() / page.width.coerceAtLeast(1)) * page.height).toInt().coerceIn(80, 380)
+                    val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                    Canvas(bmp).drawColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    page.close()
+                    thumbs += bmp
+                }
+                return total to thumbs
+            }
+        }
+    }
+
+    /** Writes a new PDF containing only [pageIndices] in the exact requested order (reorder/delete/extract). */
+    fun writeSelectedPagesPdf(
+        context: Context,
+        inputUri: Uri,
+        pageIndices: List<Int>,
+        outputStream: OutputStream,
+    ) {
+        if (pageIndices.isEmpty()) throw IllegalArgumentException("Select at least one page.")
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val total = renderer.pageCount
+                val valid = pageIndices.filter { it in 0 until total }
+                if (valid.isEmpty()) throw IllegalStateException("No valid pages selected.")
+                val outPdf = PdfDocument()
+                try {
+                    valid.forEachIndexed { idx, pageIndex ->
+                        val page = renderer.openPage(pageIndex)
+                        val origW = page.width
+                        val origH = page.height
+                        val scale = 1.6f
+                        val w = (origW * scale).toInt().coerceIn(1, 2000)
+                        val h = (origH * scale).toInt().coerceIn(1, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val info = PdfDocument.PageInfo.Builder(origW, origH, idx + 1).create()
+                            val outPage = outPdf.startPage(info)
+                            outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            outPdf.finishPage(outPage)
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                    outPdf.writeTo(outputStream)
+                    outputStream.flush()
+                } finally {
+                    outPdf.close()
+                }
+            }
+        }
+    }
+
+    /** Splits every page of a PDF into its own single-page PDF bundled inside a ZIP. */
+    fun splitAllPagesToZip(
+        context: Context,
+        inputUri: Uri,
+        stem: String,
+        outputStream: OutputStream,
+    ): Int {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val count = renderer.pageCount
+                if (count <= 0) throw IllegalStateException("PDF has 0 pages.")
+                ZipOutputStream(outputStream).use { zos ->
+                    for (i in 0 until count) {
+                        val page = renderer.openPage(i)
+                        val origW = page.width
+                        val origH = page.height
+                        val scale = 1.6f
+                        val w = (origW * scale).toInt().coerceIn(1, 2000)
+                        val h = (origH * scale).toInt().coerceIn(1, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        val singlePdf = PdfDocument()
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val info = PdfDocument.PageInfo.Builder(origW, origH, 1).create()
+                            val outPage = singlePdf.startPage(info)
+                            outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            singlePdf.finishPage(outPage)
+                            zos.putNextEntry(ZipEntry("${stem}_page_${i + 1}.pdf"))
+                            singlePdf.writeTo(zos)
+                            zos.closeEntry()
+                        } finally {
+                            singlePdf.close()
+                            bmp.recycle()
+                        }
+                    }
+                    zos.finish()
+                }
+                return count
+            }
+        }
+    }
+
+    /** Compresses a PDF iteratively to fit under [targetBytes] (any KB/MB value). */
+    fun compressToMaxBytes(
+        context: Context,
+        inputUri: Uri,
+        targetBytes: Long,
+        outputStream: OutputStream,
+    ) {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        val profiles = listOf(
+            1.4f to 75,
+            1.2f to 60,
+            1.0f to 48,
+            0.85f to 36,
+            0.7f to 26,
+            0.55f to 20,
+        )
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val count = renderer.pageCount
+                if (count <= 0) throw IllegalStateException("PDF has 0 pages.")
+                var best: ByteArray? = null
+                for ((scale, quality) in profiles) {
+                    val outPdf = PdfDocument()
+                    val candidateBytes = java.io.ByteArrayOutputStream()
+                    try {
+                        for (i in 0 until count) {
+                            val page = renderer.openPage(i)
+                            val origW = page.width
+                            val origH = page.height
+                            val w = (origW * scale).toInt().coerceIn(1, 1600)
+                            val h = (origH * scale).toInt().coerceIn(1, 2200)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            var jpegBmp: Bitmap? = null
+                            try {
+                                Canvas(bmp).drawColor(Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                page.close()
+                                val baos = java.io.ByteArrayOutputStream()
+                                bmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                                val data = baos.toByteArray()
+                                jpegBmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size) ?: bmp
+                                val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
+                                val outPage = outPdf.startPage(info)
+                                outPage.canvas.drawBitmap(jpegBmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                                outPdf.finishPage(outPage)
+                            } finally {
+                                if (jpegBmp !== null && jpegBmp !== bmp) jpegBmp.recycle()
+                                bmp.recycle()
+                            }
+                        }
+                        outPdf.writeTo(candidateBytes)
+                    } finally {
+                        outPdf.close()
+                    }
+                    val bytes = candidateBytes.toByteArray()
+                    if (best == null || bytes.size < best.size) best = bytes
+                    if (bytes.size <= targetBytes) {
+                        outputStream.write(bytes)
+                        outputStream.flush()
+                        return
+                    }
+                }
+                outputStream.write(best ?: throw IllegalStateException("PDF compression failed."))
+                outputStream.flush()
+            }
+        }
+    }
 }

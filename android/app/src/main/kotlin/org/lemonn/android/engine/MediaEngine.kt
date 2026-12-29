@@ -70,6 +70,8 @@ object MediaEngine {
         inputUri: Uri,
         target: AndroidMediaTarget,
         outputStream: OutputStream,
+        overrideStartMs: Long? = null,
+        overrideEndMs: Long? = null,
     ) {
         val tempOut = File(context.cacheDir, "lemonn_media_${System.nanoTime()}.${target.extension}")
         try {
@@ -92,14 +94,16 @@ object MediaEngine {
                             }
                         }
                     }
+                    val clipStart = overrideStartMs ?: 0L
+                    val clipEnd = overrideEndMs ?: target.clipEndMs
                     val mediaItem = MediaItem.Builder()
                         .setUri(inputUri)
                         .apply {
-                            if (target.clipEndMs != null) {
+                            if (clipEnd != null && clipEnd > clipStart) {
                                 setClippingConfiguration(
                                     MediaItem.ClippingConfiguration.Builder()
-                                        .setStartPositionMs(0L)
-                                        .setEndPositionMs(target.clipEndMs)
+                                        .setStartPositionMs(clipStart)
+                                        .setEndPositionMs(clipEnd)
                                         .build(),
                                 )
                             }
@@ -158,6 +162,49 @@ object MediaEngine {
         } finally {
             tempOut.delete()
         }
+    }
+
+    fun getVideoDurationMs(context: Context, inputUri: Uri): Long {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, inputUri)
+            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Throwable) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    fun extractTimelineThumbnails(
+        context: Context,
+        inputUri: Uri,
+        count: Int = 6,
+    ): List<android.graphics.Bitmap> {
+        val retriever = android.media.MediaMetadataRetriever()
+        val frames = mutableListOf<android.graphics.Bitmap>()
+        try {
+            retriever.setDataSource(context, inputUri)
+            val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+            if (durationMs <= 0L) return emptyList()
+            for (i in 0 until count) {
+                val frac = (i + 0.5f) / count.toFloat()
+                val timeUs = (durationMs * frac * 1000f).toLong()
+                val raw = retriever.getFrameAtTime(timeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (raw != null) {
+                    val thumb = android.graphics.Bitmap.createScaledBitmap(raw, 120, 120, true)
+                    if (thumb !== raw) raw.recycle()
+                    frames += thumb
+                }
+            }
+        } catch (_: Throwable) {
+            // Leave frames empty if codec cannot decode preview strip
+        } finally {
+            runCatching { retriever.release() }
+        }
+        return frames
     }
 
     /** Extracts a crisp PNG frame snapshot at ~1s (or start if shorter) from a video. */

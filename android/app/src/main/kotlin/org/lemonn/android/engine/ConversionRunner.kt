@@ -34,6 +34,7 @@ object ConversionRunner {
         files: List<PickedFileInfo>,
         action: SliceAction,
         settings: LemonnSettings,
+        overrideTargetBytes: Long? = null,
     ): ConversionOutcome = withContext(Dispatchers.IO) {
         if (files.isEmpty()) {
             return@withContext ConversionOutcome(
@@ -88,6 +89,9 @@ object ConversionRunner {
             return@withContext runPdfToImages(context, primary, stem, action, settings)
         }
 
+        val targetBytesEffective = (overrideTargetBytes ?: (200L * 1024L)).coerceIn(10L * 1024L, 100L * 1024L * 1024L)
+        val targetLabel = formatFileSize(targetBytesEffective)
+
         // Standard file-output conversions & tools
         val (outName, mimeType, summary) = when (action) {
             SliceAction.TO_PNG -> Triple("${stem}_converted.png", AndroidImageFormat.PNG.mimeType, "$srcExt → PNG")
@@ -111,7 +115,11 @@ object ConversionRunner {
             SliceAction.DOC_UPPERCASE -> Triple("${stem}_upper.txt", "text/plain", "UPPERCASE")
             SliceAction.PDF_TO_LONG_PNG -> Triple("${stem}_long.png", "image/png", "PDF → Long PNG")
             SliceAction.PDF_TO_GRAY_PDF -> Triple("${stem}_gray.pdf", "application/pdf", "Grayscale PDF")
-            SliceAction.PDF_COMPRESS -> Triple("${stem}_compressed.pdf", "application/pdf", "Compressed PDF")
+            SliceAction.PDF_COMPRESS -> Triple(
+                "${stem}_under_${targetLabel.replace(" ", "")}.pdf",
+                "application/pdf",
+                if (overrideTargetBytes != null) "PDF ≤$targetLabel" else "Compressed PDF",
+            )
             SliceAction.PDF_ROTATE_90 -> Triple("${stem}_rotated.pdf", "application/pdf", "Rotated PDF 90°")
             SliceAction.PDF_INVERT -> Triple("${stem}_dark.pdf", "application/pdf", "Dark-mode PDF")
             SliceAction.PDF_FIRST_PAGE -> Triple("${stem}_page1.pdf", "application/pdf", "Extracted page 1")
@@ -149,7 +157,12 @@ object ConversionRunner {
             SliceAction.AUDIO_REVERSE -> Triple("${stem}_reversed.wav", "audio/wav", "Reversed audio")
             SliceAction.IMAGE_GRAYSCALE -> Triple("${stem}_gray.png", "image/png", "Grayscale")
             SliceAction.IMAGE_ROTATE_90 -> Triple("${stem}_rotated.png", "image/png", "Rotated 90°")
-            SliceAction.IMAGE_COMPRESS_200KB -> Triple("${stem}_200kb.jpg", "image/jpeg", "Compressed ≤200KB")
+            SliceAction.IMAGE_REMOVE_BG -> Triple("${stem}_nobg.png", "image/png", "Background removed")
+            SliceAction.IMAGE_COMPRESS_200KB -> Triple(
+                "${stem}_under_${targetLabel.replace(" ", "")}.jpg",
+                "image/jpeg",
+                "Compressed ≤$targetLabel",
+            )
             SliceAction.STRIP_METADATA -> {
                 val ext = primary.displayName.substringAfterLast('.', "").lowercase()
                 val fmt = when (ext) {
@@ -185,7 +198,13 @@ object ConversionRunner {
                     SliceAction.DOC_UPPERCASE -> DocumentEngine.writeTransformedFile(context, primary.uri, primary.displayName, outStream) { raw, _ -> DocumentEngine.toUpperCaseText(raw) }
                     SliceAction.PDF_TO_LONG_PNG -> PdfEngine.renderLongPng(context, primary.uri, outStream)
                     SliceAction.PDF_TO_GRAY_PDF -> PdfEngine.toGrayscalePdf(context, primary.uri, outStream)
-                    SliceAction.PDF_COMPRESS -> PdfEngine.compressPdf(context, primary.uri, outStream)
+                    SliceAction.PDF_COMPRESS -> {
+                        if (overrideTargetBytes != null) {
+                            PdfEngine.compressToMaxBytes(context, primary.uri, targetBytesEffective, outStream)
+                        } else {
+                            PdfEngine.compressPdf(context, primary.uri, outStream)
+                        }
+                    }
                     SliceAction.PDF_ROTATE_90 -> PdfEngine.rotate90Pdf(context, primary.uri, outStream)
                     SliceAction.PDF_INVERT -> PdfEngine.toInvertedPdf(context, primary.uri, outStream)
                     SliceAction.PDF_FIRST_PAGE -> PdfEngine.extractFirstPagePdf(context, primary.uri, outStream)
@@ -216,7 +235,8 @@ object ConversionRunner {
                     SliceAction.AUDIO_REVERSE -> MediaEngine.reverseAudioToWav(context, primary.uri, outStream)
                     SliceAction.IMAGE_GRAYSCALE -> ImageEngine.toGrayscale(context, primary.uri, outStream)
                     SliceAction.IMAGE_ROTATE_90 -> ImageEngine.rotate90(context, primary.uri, outStream)
-                    SliceAction.IMAGE_COMPRESS_200KB -> ImageEngine.compressToMaxBytes(context, primary.uri, 200 * 1024, outStream)
+                    SliceAction.IMAGE_REMOVE_BG -> VisionEngine.removeBackgroundPng(context, primary.uri, outStream)
+                    SliceAction.IMAGE_COMPRESS_200KB -> ImageEngine.compressToMaxBytes(context, primary.uri, targetBytesEffective.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), outStream)
                     SliceAction.STRIP_METADATA -> MetadataEngine.stripImageMetadata(context, primary.uri, primary.displayName, outStream)
                     else -> error("handled above: $action")
                 }
@@ -262,6 +282,7 @@ object ConversionRunner {
                 sizeBytes = check.sizeBytes,
                 checkPassed = true,
                 savedLocation = target.folderLabel,
+                actionName = action.name,
             )
             ConversionOutcome(result, entry)
         } catch (t: Throwable) {
@@ -332,6 +353,7 @@ object ConversionRunner {
                     sizeBytes = check.sizeBytes,
                     checkPassed = true,
                     savedLocation = target.folderLabel,
+                    actionName = action.name,
                 ),
             )
         } catch (t: Throwable) {
@@ -566,6 +588,7 @@ object ConversionRunner {
                 sizeBytes = size,
                 checkPassed = true,
                 savedLocation = "On-device",
+                actionName = action.name,
             ),
         )
     } catch (t: Throwable) {

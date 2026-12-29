@@ -25,3 +25,9 @@ data object RenameKey : NavKey
 
 @Serializable
 data object ResultKey : NavKey
+
+@Serializable
+data object PdfPagesKey : NavKey
+
+@Serializable
+data object VideoTrimKey : NavKey

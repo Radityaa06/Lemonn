@@ -24,7 +24,7 @@ android {
     applicationId = "org.lemonn.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 10
+    versionCode = 11
     versionName = "1.0"
     resValue("string", "admob_app_id", "ca-app-pub-9000030037020415~3420321782")
   }
@@ -124,6 +124,7 @@ dependencies {
   // Stage 3: Bundled on-device ML Kit models (no network download)
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.segmentation.selfie)
 
   // Stage 4: On-device Audio/Video conversion via Media3 Transformer
   implementation(libs.androidx.media3.common)

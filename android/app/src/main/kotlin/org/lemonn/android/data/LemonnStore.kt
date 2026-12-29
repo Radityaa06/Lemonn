@@ -6,7 +6,9 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import org.lemonn.android.model.HistoryEntry
+import org.lemonn.android.model.LemonnPreset
 import org.lemonn.android.model.LemonnSettings
+import org.lemonn.android.model.PresetDefaults
 
 class LemonnStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -57,6 +59,7 @@ class LemonnStore(context: Context) {
                             sizeBytes = o.optLong("sizeBytes", 0L),
                             checkPassed = o.optBoolean("checkPassed", true),
                             savedLocation = o.optString("savedLocation", DEFAULT_FOLDER_LABEL).ifEmpty { DEFAULT_FOLDER_LABEL },
+                            actionName = o.optString("actionName").takeIf { it.isNotEmpty() },
                         ),
                     )
                 }
@@ -78,6 +81,7 @@ class LemonnStore(context: Context) {
                     put("sizeBytes", e.sizeBytes)
                     put("checkPassed", e.checkPassed)
                     put("savedLocation", e.savedLocation)
+                    put("actionName", e.actionName ?: "")
                 },
             )
         }
@@ -86,6 +90,49 @@ class LemonnStore(context: Context) {
 
     fun clearHistory() {
         prefs.edit().remove(KEY_HISTORY_JSON).apply()
+    }
+
+    fun loadPresets(): List<LemonnPreset> {
+        val raw = prefs.getString(KEY_PRESETS_JSON, null) ?: return PresetDefaults.initial
+        return runCatching {
+            val arr = JSONArray(raw)
+            if (arr.length() == 0) return emptyList()
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val target = if (o.has("targetBytes") && !o.isNull("targetBytes")) {
+                        o.getLong("targetBytes").takeIf { it > 0L }
+                    } else null
+                    add(
+                        LemonnPreset(
+                            id = o.getString("id"),
+                            label = o.getString("label"),
+                            actionName = o.getString("actionName"),
+                            targetBytes = target,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(PresetDefaults.initial)
+    }
+
+    fun savePresets(presets: List<LemonnPreset>) {
+        val arr = JSONArray()
+        presets.take(12).forEach { p ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("label", p.label)
+                    put("actionName", p.actionName)
+                    if (p.targetBytes != null && p.targetBytes > 0L) {
+                        put("targetBytes", p.targetBytes)
+                    } else {
+                        put("targetBytes", JSONObject.NULL)
+                    }
+                },
+            )
+        }
+        prefs.edit().putString(KEY_PRESETS_JSON, arr.toString()).apply()
     }
 
     companion object {
@@ -101,6 +148,7 @@ class LemonnStore(context: Context) {
         private const val KEY_KEEP_HISTORY = "keep_history"
         private const val KEY_SOUND_EFFECTS = "sound_effects"
         private const val KEY_HISTORY_JSON = "history_json"
+        private const val KEY_PRESETS_JSON = "presets_json"
         private const val DEFAULT_FOLDER_LABEL = "Downloads/Lemonn"
         private const val MAX_HISTORY_ITEMS = 100
     }

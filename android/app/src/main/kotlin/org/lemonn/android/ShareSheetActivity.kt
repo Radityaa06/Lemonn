@@ -174,12 +174,74 @@ class ShareSheetActivity : ComponentActivity() {
                         }
 
                         ShareFlowStep.SHEET -> {
+                            val presets = remember(sessionKey) { store.loadPresets() }
+                            fun executeShareAction(action: org.lemonn.android.model.SliceAction, targetBytes: Long? = null) {
+                                if (sharedFiles.isEmpty() || isWorking) return
+                                if (action == org.lemonn.android.model.SliceAction.DIRECT_SHARE) {
+                                    val first = sharedFiles.first()
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = first.mimeType
+                                        putExtra(Intent.EXTRA_STREAM, first.uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    startActivity(Intent.createChooser(shareIntent, "Share ${first.displayName}"))
+                                    return
+                                }
+                                if (action == org.lemonn.android.model.SliceAction.DIRECT_OPEN) {
+                                    val first = sharedFiles.first()
+                                    val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(first.uri, first.mimeType)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    runCatching { startActivity(openIntent) }
+                                        .onFailure {
+                                            Toast.makeText(this@ShareSheetActivity, "No app found to open this file.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    return
+                                }
+                                isWorking = true
+                                scope.launch {
+                                    val outcome = ConversionRunner.execute(
+                                        context = this@ShareSheetActivity,
+                                        files = sharedFiles,
+                                        action = action,
+                                        settings = settings,
+                                        overrideTargetBytes = targetBytes,
+                                    )
+                                    lastHistoryId = outcome.historyEntry?.id
+                                    if (outcome.historyEntry != null && settings.keepHistory) {
+                                        val existing = store.loadHistory()
+                                        store.saveHistory((listOf(outcome.historyEntry) + existing).take(100))
+                                    }
+                                    isWorking = false
+                                    completedResult = outcome.result
+                                    if (outcome.result.checkPassed) {
+                                        LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                                    } else {
+                                        LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                                    }
+                                    ConversionNotifier.notifyComplete(this@ShareSheetActivity, outcome.result)
+                                    renameError = null
+                                    step = if (outcome.result.checkPassed && outcome.result.outputUri != null && outcome.result.textPayload == null) {
+                                        ShareFlowStep.RENAME
+                                    } else {
+                                        ShareFlowStep.RESULT
+                                    }
+                                }
+                            }
                             ShareSheetScreen(
                                 file = sharedFiles.firstOrNull(),
                                 fileCount = sharedFiles.size,
                                 selectedMode = selectedMode,
                                 selectedSliceId = selectedSliceId,
                                 isWorking = isWorking,
+                                presets = presets,
+                                onPresetTap = { preset ->
+                                    val act = runCatching {
+                                        org.lemonn.android.model.SliceAction.valueOf(preset.actionName)
+                                    }.getOrNull() ?: return@ShareSheetScreen
+                                    executeShareAction(act, preset.targetBytes)
+                                },
                                 onSelectMode = { mode ->
                                     selectedMode = mode
                                     selectedSliceId = SliceCatalog.slicesFor(mode, sharedFiles.firstOrNull())
@@ -190,57 +252,7 @@ class ShareSheetActivity : ComponentActivity() {
                                 },
                                 onPrimaryAction = { slice ->
                                     val action = slice.action ?: return@ShareSheetScreen
-                                    if (sharedFiles.isEmpty() || isWorking) return@ShareSheetScreen
-                                    if (action == org.lemonn.android.model.SliceAction.DIRECT_SHARE) {
-                                        val first = sharedFiles.first()
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = first.mimeType
-                                            putExtra(Intent.EXTRA_STREAM, first.uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        startActivity(Intent.createChooser(shareIntent, "Share ${first.displayName}"))
-                                        return@ShareSheetScreen
-                                    }
-                                    if (action == org.lemonn.android.model.SliceAction.DIRECT_OPEN) {
-                                        val first = sharedFiles.first()
-                                        val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(first.uri, first.mimeType)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        runCatching { startActivity(openIntent) }
-                                            .onFailure {
-                                                Toast.makeText(this@ShareSheetActivity, "No app found to open this file.", Toast.LENGTH_SHORT).show()
-                                            }
-                                        return@ShareSheetScreen
-                                    }
-                                    isWorking = true
-                                    scope.launch {
-                                        val outcome = ConversionRunner.execute(
-                                            context = this@ShareSheetActivity,
-                                            files = sharedFiles,
-                                            action = action,
-                                            settings = settings,
-                                        )
-                                        lastHistoryId = outcome.historyEntry?.id
-                                        if (outcome.historyEntry != null && settings.keepHistory) {
-                                            val existing = store.loadHistory()
-                                            store.saveHistory((listOf(outcome.historyEntry) + existing).take(100))
-                                        }
-                                        isWorking = false
-                                        completedResult = outcome.result
-                                        if (outcome.result.checkPassed) {
-                                            LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
-                                        } else {
-                                            LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
-                                        }
-                                        ConversionNotifier.notifyComplete(this@ShareSheetActivity, outcome.result)
-                                        renameError = null
-                                        step = if (outcome.result.checkPassed && outcome.result.outputUri != null && outcome.result.textPayload == null) {
-                                            ShareFlowStep.RENAME
-                                        } else {
-                                            ShareFlowStep.RESULT
-                                        }
-                                    }
+                                    executeShareAction(action, null)
                                 },
                                 onDismiss = { finish() },
                             )

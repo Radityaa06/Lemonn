@@ -65,6 +65,7 @@ fun ResultScreen(
     onShare: () -> Unit,
     onOpen: () -> Unit,
     onRename: (() -> Unit)? = null,
+    onRepeat: (() -> Unit)? = null,
     onCopyText: ((String) -> Unit)? = null,
     onConvertAnother: () -> Unit,
 ) {
@@ -237,6 +238,15 @@ fun ResultScreen(
                             borderColor = LemonInk,
                         )
                     }
+                }
+                if (onRepeat != null) {
+                    LemonnPillButton(
+                        text = "Repeat this conversion",
+                        onClick = onRepeat,
+                        containerColor = LemonYellow,
+                        contentColor = LemonInk,
+                        borderColor = LemonInk,
+                    )
                 }
                 LemonnPillButton(
                     text = "Convert another",

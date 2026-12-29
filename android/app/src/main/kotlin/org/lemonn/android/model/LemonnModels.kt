@@ -62,6 +62,7 @@ enum class SliceAction {
 
     // Tools (clean, enhance, edit, scan, shrink, inspect, audit)
     STRIP_METADATA,
+    IMAGE_REMOVE_BG,
     READ_QR,
     OCR_TEXT,
     IMAGE_GRAYSCALE,
@@ -69,6 +70,7 @@ enum class SliceAction {
     IMAGE_COMPRESS_200KB,
     VIDEO_MUTE,
     VIDEO_SNAPSHOT,
+    VIDEO_TRIM_CUSTOM,
     VIDEO_TRIM_15S,
     VIDEO_TRIM_30S,
     VIDEO_ROTATE_90,
@@ -80,6 +82,7 @@ enum class SliceAction {
     PDF_COMPRESS,
     PDF_ROTATE_90,
     PDF_INVERT,
+    PDF_MANAGE_PAGES,
     PDF_FIRST_PAGE,
     PDF_REVERSE,
     PDF_OCR_TEXT,
@@ -165,7 +168,31 @@ data class HistoryEntry(
     val sizeBytes: Long = 0L,
     val checkPassed: Boolean = true,
     val savedLocation: String = "Downloads/Lemonn",
+    val actionName: String? = null,
 )
+
+@Serializable
+data class LemonnPreset(
+    val id: String,
+    val label: String,
+    val actionName: String,
+    val targetBytes: Long? = null,
+)
+
+data class BatchProgress(
+    val current: Int,
+    val total: Int,
+    val currentName: String,
+)
+
+object PresetDefaults {
+    val initial: List<LemonnPreset> = listOf(
+        LemonnPreset("preset_jpg_200kb", "JPG ≤200KB", SliceAction.IMAGE_COMPRESS_200KB.name, 200L * 1024L),
+        LemonnPreset("preset_strip", "Strip EXIF", SliceAction.STRIP_METADATA.name, null),
+        LemonnPreset("preset_png", "To PNG", SliceAction.TO_PNG.name, null),
+        LemonnPreset("preset_pdf_png", "PDF → PNG", SliceAction.PDF_TO_PNG.name, null),
+    )
+}
 
 data class LemonnSettings(
     val hasCompletedIntro: Boolean = false,
@@ -288,25 +315,25 @@ object SliceCatalog {
             CircleMode.TOOLS -> when {
                 subfolder == SliceSubfolder.IMAGES || cat == FileCategory.IMAGE -> listOf(
                     SliceSpec("tool_strip", "Strip", "Strip EXIF metadata", true, SliceAction.STRIP_METADATA),
-                    SliceSpec("tool_qr", "QR", "Read QR code", true, SliceAction.READ_QR),
+                    SliceSpec("tool_nobg", "No BG", "Remove background (PNG)", true, SliceAction.IMAGE_REMOVE_BG),
                     SliceSpec("tool_ocr", "OCR", "Recognize text", true, SliceAction.OCR_TEXT),
-                    SliceSpec("tool_gray", "Gray", "Convert to Grayscale", true, SliceAction.IMAGE_GRAYSCALE),
+                    SliceSpec("tool_qr", "QR", "Read QR code", true, SliceAction.READ_QR),
                     SliceSpec("tool_rot", "Rotate", "Rotate 90° clockwise", true, SliceAction.IMAGE_ROTATE_90),
-                    SliceSpec("tool_cmp", "≤200KB", "Compress JPG ≤200KB", true, SliceAction.IMAGE_COMPRESS_200KB),
+                    SliceSpec("tool_cmp", "≤Size", "Compress to target KB/MB", true, SliceAction.IMAGE_COMPRESS_200KB),
                 )
                 subfolder == SliceSubfolder.VIDEO || cat == FileCategory.VIDEO -> listOf(
+                    SliceSpec("tool_trim", "Trim", "Trim start/end & convert", true, SliceAction.VIDEO_TRIM_CUSTOM),
                     SliceSpec("tool_mute", "Mute", "Remove video audio", true, SliceAction.VIDEO_MUTE),
                     SliceSpec("tool_snap", "Snap", "Extract frame PNG", true, SliceAction.VIDEO_SNAPSHOT),
                     SliceSpec("tool_trim15", "Trim 15s", "First 15s clip", true, SliceAction.VIDEO_TRIM_15S),
-                    SliceSpec("tool_trim30", "Trim 30s", "First 30s clip", true, SliceAction.VIDEO_TRIM_30S),
                     SliceSpec("tool_vrot", "Rotate", "Rotate video 90°", true, SliceAction.VIDEO_ROTATE_90),
                     SliceSpec("tool_vgray", "B&W", "Grayscale video", true, SliceAction.VIDEO_GRAYSCALE),
                 )
                 subfolder == SliceSubfolder.PDF || cat == FileCategory.PDF -> listOf(
-                    SliceSpec("tool_pdf_cmp", "Compress", "Smaller PDF", true, SliceAction.PDF_COMPRESS),
+                    SliceSpec("tool_pdf_cmp", "≤Size", "Compress to target KB/MB", true, SliceAction.PDF_COMPRESS),
+                    SliceSpec("tool_pdf_pg", "Pages", "Reorder, split, delete", true, SliceAction.PDF_MANAGE_PAGES),
                     SliceSpec("tool_pdf_rot", "Rotate", "Rotate PDF 90°", true, SliceAction.PDF_ROTATE_90),
                     SliceSpec("tool_pdf_inv", "Dark PDF", "Invert for night read", true, SliceAction.PDF_INVERT),
-                    SliceSpec("tool_pdf_p1", "Page 1", "Extract first page", true, SliceAction.PDF_FIRST_PAGE),
                     SliceSpec("tool_pdf_rev", "Reverse", "Reverse page order", true, SliceAction.PDF_REVERSE),
                     SliceSpec("tool_pdf_ocr", "OCR", "Read text from PDF", true, SliceAction.PDF_OCR_TEXT),
                 )
@@ -370,6 +397,7 @@ object SliceCatalog {
         SliceAction.TO_BMP,
         SliceAction.TO_PDF,
         SliceAction.STRIP_METADATA,
+        SliceAction.IMAGE_REMOVE_BG,
         SliceAction.READ_QR,
         SliceAction.OCR_TEXT,
         SliceAction.IMAGE_GRAYSCALE,
@@ -381,6 +409,7 @@ object SliceCatalog {
         SliceAction.PDF_TO_LONG_PNG,
         SliceAction.PDF_TO_GRAY_PDF,
         SliceAction.PDF_COMPRESS,
+        SliceAction.PDF_MANAGE_PAGES,
         SliceAction.PDF_ROTATE_90,
         SliceAction.PDF_INVERT,
         SliceAction.PDF_FIRST_PAGE,
@@ -392,6 +421,7 @@ object SliceCatalog {
         SliceAction.TO_MP4_1080P,
         SliceAction.VIDEO_MUTE,
         SliceAction.VIDEO_SNAPSHOT,
+        SliceAction.VIDEO_TRIM_CUSTOM,
         SliceAction.VIDEO_TRIM_15S,
         SliceAction.VIDEO_TRIM_30S,
         SliceAction.VIDEO_ROTATE_90,

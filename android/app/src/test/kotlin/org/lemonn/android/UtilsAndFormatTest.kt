@@ -113,6 +113,17 @@ class UtilsAndFormatTest {
     }
 
     @Test
+    fun presetDefaultsContainValidSliceActions() {
+        val presets = org.lemonn.android.model.PresetDefaults.initial
+        assertTrue(presets.isNotEmpty())
+        presets.forEach { preset ->
+            assertFalse("Preset label blank", preset.label.isBlank())
+            val action = org.lemonn.android.model.SliceAction.valueOf(preset.actionName)
+            assertTrue(action.name == preset.actionName)
+        }
+    }
+
+    @Test
     fun archiveEngineBlocksUnsafeZipPaths() {
         assertTrue(ArchiveEngine.isSafeZipEntryName("docs/report.pdf"))
         assertFalse(ArchiveEngine.isSafeZipEntryName("../evil.sh"))

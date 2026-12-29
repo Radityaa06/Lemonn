@@ -18,9 +18,15 @@ import org.lemonn.android.audio.LemonnHaptics
 import org.lemonn.android.audio.LemonnSound
 import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.data.LemonnStore
+import org.lemonn.android.engine.AndroidMediaTarget
 import org.lemonn.android.engine.ConversionRunner
+import org.lemonn.android.engine.MediaEngine
+import org.lemonn.android.engine.OutputVerifier
+import org.lemonn.android.engine.PdfEngine
+import org.lemonn.android.model.BatchProgress
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.HistoryEntry
+import org.lemonn.android.model.LemonnPreset
 import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.ResultInfo
@@ -29,6 +35,7 @@ import org.lemonn.android.model.SliceSubfolder
 import org.lemonn.android.notify.ConversionNotifier
 import org.lemonn.android.saf.OutputWriter
 import org.lemonn.android.saf.SafHelper
+import java.util.UUID
 
 enum class PostActionNav {
     RENAME,
@@ -53,6 +60,9 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
     private val _isWorking = MutableStateFlow(false)
     val isWorking: StateFlow<Boolean> = _isWorking.asStateFlow()
 
+    private val _batchProgress = MutableStateFlow<BatchProgress?>(null)
+    val batchProgress: StateFlow<BatchProgress?> = _batchProgress.asStateFlow()
+
     private val _result = MutableStateFlow<ResultInfo?>(null)
     val result: StateFlow<ResultInfo?> = _result.asStateFlow()
 
@@ -64,6 +74,9 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _history = MutableStateFlow(store.loadHistory())
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
+
+    private val _presets = MutableStateFlow(store.loadPresets())
+    val presets: StateFlow<List<LemonnPreset>> = _presets.asStateFlow()
 
     private val _settings = MutableStateFlow(store.loadSettings())
     val settings: StateFlow<LemonnSettings> = _settings.asStateFlow()
@@ -117,7 +130,14 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         _selectedSubfolder.value = null
     }
 
-    fun runAction(action: SliceAction) {
+    private val multiInputActions = setOf(
+        SliceAction.TO_PDF,
+        SliceAction.TO_ZIP,
+        SliceAction.TO_TAR,
+        SliceAction.TO_TGZ,
+    )
+
+    fun runAction(action: SliceAction, targetBytes: Long? = null) {
         val files = _pickedFiles.value
         if (files.isEmpty() || _isWorking.value) return
         // Immediately clear any previous result/error so stale outputs can never reappear.
@@ -126,34 +146,170 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         _navEvent.value = null
         lastHistoryEntryId = null
         _isWorking.value = true
+
+        val runAsBatch = files.size > 1 && action !in multiInputActions
+        if (!runAsBatch) {
+            _batchProgress.value = null
+            activeJob = viewModelScope.launch {
+                try {
+                    val outcome = ConversionRunner.execute(
+                        context = getApplication(),
+                        files = files,
+                        action = action,
+                        settings = _settings.value,
+                        overrideTargetBytes = targetBytes,
+                    )
+                    _result.value = outcome.result
+                    _renameError.value = null
+                    lastHistoryEntryId = outcome.historyEntry?.id
+                    if (outcome.historyEntry != null && _settings.value.keepHistory) {
+                        val updated = listOf(outcome.historyEntry) + _history.value
+                        _history.value = updated.take(100)
+                        store.saveHistory(_history.value)
+                    }
+                    val r = outcome.result
+                    if (r.checkPassed) {
+                        LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                    } else {
+                        LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                    }
+                    ConversionNotifier.notifyComplete(getApplication(), r)
+                    _navEvent.value = if (r.checkPassed && r.outputUri != null && r.textPayload == null) {
+                        PostActionNav.RENAME
+                    } else {
+                        PostActionNav.RESULT
+                    }
+                } finally {
+                    _isWorking.value = false
+                    activeJob = null
+                }
+            }
+            return
+        }
+
+        // Batch conversion with one unified progress bar and instant cancellation!
         activeJob = viewModelScope.launch {
+            var okCount = 0
+            var failCount = 0
+            var totalBytes = 0L
+            val succeededNames = mutableListOf<String>()
+            val failedNames = mutableListOf<String>()
+            val newHistory = mutableListOf<HistoryEntry>()
             try {
-                val outcome = ConversionRunner.execute(
-                    context = getApplication(),
-                    files = files,
-                    action = action,
-                    settings = _settings.value,
-                )
-                _result.value = outcome.result
-                _renameError.value = null
-                lastHistoryEntryId = outcome.historyEntry?.id
-                if (outcome.historyEntry != null && _settings.value.keepHistory) {
-                    val updated = listOf(outcome.historyEntry) + _history.value
+                files.forEachIndexed { idx, file ->
+                    _batchProgress.value = BatchProgress(
+                        current = idx + 1,
+                        total = files.size,
+                        currentName = file.displayName,
+                    )
+                    val outcome = ConversionRunner.execute(
+                        context = getApplication(),
+                        files = listOf(file),
+                        action = action,
+                        settings = _settings.value,
+                        overrideTargetBytes = targetBytes,
+                    )
+                    if (outcome.result.checkPassed) {
+                        okCount++
+                        totalBytes += outcome.result.outputSizeBytes
+                        succeededNames += outcome.result.outputName
+                        outcome.historyEntry?.let { newHistory += it }
+                    } else {
+                        failCount++
+                        failedNames += "${file.displayName}: ${outcome.result.errorMessage ?: "failed"}"
+                    }
+                }
+                if (newHistory.isNotEmpty() && _settings.value.keepHistory) {
+                    val updated = newHistory.reversed() + _history.value
                     _history.value = updated.take(100)
                     store.saveHistory(_history.value)
                 }
-                val r = outcome.result
-                if (r.checkPassed) {
+                val summary = buildString {
+                    appendLine("Converted $okCount of ${files.size} file(s)")
+                    if (failCount > 0) appendLine("Failed: $failCount")
+                    if (succeededNames.isNotEmpty()) {
+                        appendLine()
+                        succeededNames.take(15).forEach { appendLine("✓ $it") }
+                        if (succeededNames.size > 15) appendLine("…and ${succeededNames.size - 15} more")
+                    }
+                    if (failedNames.isNotEmpty()) {
+                        appendLine()
+                        failedNames.take(8).forEach { appendLine("✕ $it") }
+                    }
+                }.trim()
+                val res = ResultInfo(
+                    outputName = "$okCount/${files.size} files",
+                    outputSizeBytes = totalBytes,
+                    savedLocation = _settings.value.outputFolderLabel,
+                    checkPassed = okCount > 0,
+                    checkLabel = if (failCount == 0) "All passed" else "$okCount ok · $failCount failed",
+                    textPayload = summary,
+                    textPayloadLabel = "Batch summary",
+                    errorMessage = if (okCount == 0) summary else null,
+                )
+                _result.value = res
+                if (res.checkPassed) {
                     LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
                 } else {
                     LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
                 }
-                ConversionNotifier.notifyComplete(getApplication(), r)
-                _navEvent.value = if (r.checkPassed && r.outputUri != null && r.textPayload == null) {
-                    PostActionNav.RENAME
-                } else {
-                    PostActionNav.RESULT
+                ConversionNotifier.notifyComplete(getApplication(), res)
+                _navEvent.value = PostActionNav.RESULT
+            } finally {
+                _batchProgress.value = null
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runPdfPagesSave(orderedIndices: List<Int>, summaryLabel: String) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "pdf" }
+                val outName = "${stem}_pages.pdf"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/pdf", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            PdfEngine.writeSelectedPagesPdf(ctx, primary.uri, orderedIndices, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/pdf", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/pdf")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, summaryLabel, System.currentTimeMillis(), target.uri.toString(), "application/pdf", check.sizeBytes, true, target.folderLabel, SliceAction.PDF_MANAGE_PAGES.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Could not save PDF.") to null
+                    }
                 }
+                _result.value = outcome.first
+                lastHistoryEntryId = outcome.second?.id
+                if (outcome.second != null && _settings.value.keepHistory) {
+                    val updated = listOf(outcome.second!!) + _history.value
+                    _history.value = updated.take(100)
+                    store.saveHistory(_history.value)
+                }
+                if (outcome.first.checkPassed) {
+                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                } else {
+                    LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                }
+                ConversionNotifier.notifyComplete(ctx, outcome.first)
+                _navEvent.value = if (outcome.first.checkPassed && outcome.first.outputUri != null) PostActionNav.RENAME else PostActionNav.RESULT
             } finally {
                 _isWorking.value = false
                 activeJob = null
@@ -161,9 +317,150 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun runPdfSplitAll() {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "pdf" }
+                val outName = "${stem}_split.zip"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/zip", _settings.value)
+                    try {
+                        var count = 0
+                        target.openStream().use { out ->
+                            count = PdfEngine.splitAllPagesToZip(ctx, primary.uri, stem, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/zip", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/zip")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Split $count pages", System.currentTimeMillis(), target.uri.toString(), "application/zip", check.sizeBytes, true, target.folderLabel, SliceAction.PDF_MANAGE_PAGES.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Could not split PDF.") to null
+                    }
+                }
+                _result.value = outcome.first
+                lastHistoryEntryId = outcome.second?.id
+                if (outcome.second != null && _settings.value.keepHistory) {
+                    val updated = listOf(outcome.second!!) + _history.value
+                    _history.value = updated.take(100)
+                    store.saveHistory(_history.value)
+                }
+                if (outcome.first.checkPassed) {
+                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                } else {
+                    LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                }
+                ConversionNotifier.notifyComplete(ctx, outcome.first)
+                _navEvent.value = if (outcome.first.checkPassed && outcome.first.outputUri != null) PostActionNav.RENAME else PostActionNav.RESULT
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runVideoTrim(startMs: Long, endMs: Long, targetSpec: AndroidMediaTarget) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "clip" }
+                val outName = "${stem}_trimmed.${targetSpec.extension}"
+                val target = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    OutputWriter.createTarget(ctx, outName, targetSpec.mimeType, _settings.value)
+                }
+                val outcome = try {
+                    target.openStream().use { out ->
+                        MediaEngine.transcode(
+                            context = ctx,
+                            inputUri = primary.uri,
+                            target = targetSpec,
+                            outputStream = out,
+                            overrideStartMs = startMs,
+                            overrideEndMs = endMs,
+                        )
+                    }
+                    target.finalize()
+                    val check = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        OutputVerifier.verify(ctx, target.uri, targetSpec.mimeType, target.displayName)
+                    }
+                    if (!check.passed) {
+                        target.deleteOnFailure()
+                        ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                    } else {
+                        val secs = String.format(java.util.Locale.US, "%.1fs", (endMs - startMs) / 1000.0)
+                        val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, targetSpec.mimeType)
+                        val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Trimmed $secs (${targetSpec.label})", System.currentTimeMillis(), target.uri.toString(), targetSpec.mimeType, check.sizeBytes, true, target.folderLabel, SliceAction.VIDEO_TRIM_CUSTOM.name)
+                        r to h
+                    }
+                } catch (t: Throwable) {
+                    target.deleteOnFailure()
+                    ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Trim failed.") to null
+                }
+                _result.value = outcome.first
+                lastHistoryEntryId = outcome.second?.id
+                if (outcome.second != null && _settings.value.keepHistory) {
+                    val updated = listOf(outcome.second!!) + _history.value
+                    _history.value = updated.take(100)
+                    store.saveHistory(_history.value)
+                }
+                if (outcome.first.checkPassed) {
+                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+                } else {
+                    LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+                }
+                ConversionNotifier.notifyComplete(ctx, outcome.first)
+                _navEvent.value = if (outcome.first.checkPassed && outcome.first.outputUri != null) PostActionNav.RENAME else PostActionNav.RESULT
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun addPreset(label: String, action: SliceAction, targetBytes: Long? = null) {
+        val clean = label.trim().take(24)
+        if (clean.isEmpty()) return
+        val next = listOf(
+            LemonnPreset(
+                id = UUID.randomUUID().toString(),
+                label = clean,
+                actionName = action.name,
+                targetBytes = targetBytes,
+            ),
+        ) + _presets.value.filterNot { it.label.equals(clean, ignoreCase = true) }
+        _presets.value = next.take(12)
+        store.savePresets(_presets.value)
+    }
+
+    fun deletePreset(id: String) {
+        val next = _presets.value.filterNot { it.id == id }
+        _presets.value = next
+        store.savePresets(next)
+    }
+
     fun cancelActiveJob() {
         activeJob?.cancel()
         activeJob = null
+        _batchProgress.value = null
         _isWorking.value = false
         _navEvent.value = null
         LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)

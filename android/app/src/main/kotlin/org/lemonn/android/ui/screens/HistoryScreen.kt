@@ -437,20 +437,39 @@ fun HistoryScreen(
                                 )
                             }
                             if (!selectMode) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .clickable(role = Role.Button) { onDeleteEntry(entry.id) }
-                                        .semantics {
-                                            contentDescription = "Delete ${entry.outputName} from history"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    TrashIcon(
-                                        tint = DeleteIconTint,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (!entry.outputUriString.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .clickable(role = Role.Button) { onShareEntries(listOf(entry)) }
+                                                .semantics {
+                                                    contentDescription = "Share ${entry.outputName}"
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            ShareArrowIcon(
+                                                tint = LemonInk,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable(role = Role.Button) { onDeleteEntry(entry.id) }
+                                            .semantics {
+                                                contentDescription = "Delete ${entry.outputName} from history"
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        TrashIcon(
+                                            tint = DeleteIconTint,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -600,5 +619,29 @@ private fun TrashIcon(
             strokeWidth = stroke.width * 0.85f,
             cap = StrokeCap.Round,
         )
+    }
+}
+
+@Composable
+private fun ShareArrowIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Up arrow
+        drawLine(tint, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.62f), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.30f, h * 0.34f), Offset(w * 0.50f, h * 0.14f), stroke.width, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.70f, h * 0.34f), Offset(w * 0.50f, h * 0.14f), stroke.width, StrokeCap.Round)
+        // Tray
+        val tray = Path().apply {
+            moveTo(w * 0.18f, h * 0.56f)
+            lineTo(w * 0.18f, h * 0.84f)
+            lineTo(w * 0.82f, h * 0.84f)
+            lineTo(w * 0.82f, h * 0.56f)
+        }
+        drawPath(tray, color = tint, style = stroke)
     }
 }

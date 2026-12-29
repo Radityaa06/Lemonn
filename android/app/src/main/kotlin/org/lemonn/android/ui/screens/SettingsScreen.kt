@@ -68,6 +68,8 @@ fun SettingsScreen(
     settings: LemonnSettings,
     updateStatus: String,
     allFilesAllowed: Boolean = true,
+    presetsCount: Int = 0,
+    onManagePresets: () -> Unit = {},
     onUpdateClick: () -> Unit,
     onPickOutputFolder: () -> Unit,
     onManageFileAccess: () -> Unit = {},
@@ -171,6 +173,14 @@ fun SettingsScreen(
                     subtitle = "Action audio cues & haptics",
                     checked = settings.soundEffectsEnabled,
                     onToggle = onToggleSoundEffects,
+                )
+                SectionDivider()
+                SettingsValueRow(
+                    title = "Saved presets",
+                    subtitle = "Quick actions shown first in Share menu",
+                    value = if (presetsCount == 0) "None" else "$presetsCount saved",
+                    showChevron = true,
+                    onClick = onManagePresets,
                 )
             }
 

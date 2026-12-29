@@ -13,15 +13,19 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,15 +38,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.lemonn.android.model.CircleMode
+import org.lemonn.android.model.LemonnPreset
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.SliceCatalog
 import org.lemonn.android.model.SliceSpec
 import org.lemonn.android.ui.components.LemonnCircleCanvas
 import org.lemonn.android.ui.components.LemonnPillButton
 import org.lemonn.android.ui.components.ModeTabRow
+import org.lemonn.android.ui.theme.LemonCream
+import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonScrim
@@ -55,6 +63,8 @@ fun ShareSheetScreen(
     selectedMode: CircleMode,
     selectedSliceId: String?,
     isWorking: Boolean,
+    presets: List<LemonnPreset> = emptyList(),
+    onPresetTap: (LemonnPreset) -> Unit = {},
     onSelectMode: (CircleMode) -> Unit,
     onSliceTap: (SliceSpec) -> Unit,
     onPrimaryAction: (SliceSpec) -> Unit,
@@ -120,6 +130,40 @@ fun ShareSheetScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = LemonInkMuted,
                 )
+
+                // Saved presets shown FIRST for 1-tap share conversions
+                if (presets.isNotEmpty() && file != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "SAVED PRESETS",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = LemonInk.copy(alpha = 0.72f),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            presets.forEach { preset ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(LemonCream)
+                                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
+                                        .clickable(enabled = !isWorking) { onPresetTap(preset) }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                ) {
+                                    Text(
+                                        text = "★ ${preset.label}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = LemonInk,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 ModeTabRow(
                     selectedMode = selectedMode,

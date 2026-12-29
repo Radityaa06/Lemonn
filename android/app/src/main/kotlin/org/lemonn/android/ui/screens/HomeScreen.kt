@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +74,7 @@ import org.lemonn.android.ads.LemonnBannerAd
 import org.lemonn.android.audio.HapticCue
 import org.lemonn.android.audio.LemonnSound
 import org.lemonn.android.audio.SoundCue
+import org.lemonn.android.model.BatchProgress
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.PickedFileInfo
@@ -101,6 +103,7 @@ fun HomeScreen(
     fileCount: Int,
     selectedSliceId: String?,
     isWorking: Boolean,
+    batchProgress: BatchProgress? = null,
     hasActiveNotifications: Boolean = false,
     onSelectMode: (CircleMode) -> Unit,
     onExitSubfolder: () -> Unit = {},
@@ -247,6 +250,49 @@ fun HomeScreen(
                         }
                         .tourAnchor(TourTarget.CIRCLE, onTourAnchor),
                 )
+            }
+
+            // Batch progress bar + cancel button when running multiple files
+            if (batchProgress != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(LemonCream)
+                        .border(2.dp, LemonInk, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Converting ${batchProgress.current} of ${batchProgress.total}",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                            color = LemonInk,
+                        )
+                        Text(
+                            text = "${((batchProgress.current.toFloat() / batchProgress.total.coerceAtLeast(1)) * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = LemonInk,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { (batchProgress.current.toFloat() / batchProgress.total.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        color = LemonGreen,
+                        trackColor = LemonInk.copy(alpha = 0.14f),
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)),
+                    )
+                    Text(
+                        text = batchProgress.currentName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LemonInkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             // Animated upward drag-guide cue right after picking a file
