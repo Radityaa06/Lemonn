@@ -31,3 +31,30 @@ data object PdfPagesKey : NavKey
 
 @Serializable
 data object VideoTrimKey : NavKey
+
+@Serializable
+data object MediaTrimKey : NavKey
+
+@Serializable
+data object QrGeneratorKey : NavKey
+
+@Serializable
+data object DocumentScanKey : NavKey
+
+@Serializable
+data object PhotoEditKey : NavKey
+
+@Serializable
+data object PdfSignKey : NavKey
+
+@Serializable
+data object IdCardPdfKey : NavKey
+
+@Serializable
+data object AudioStudioKey : NavKey
+
+@Serializable
+data object VaultKey : NavKey
+
+@Serializable
+data object DuplicateFinderKey : NavKey

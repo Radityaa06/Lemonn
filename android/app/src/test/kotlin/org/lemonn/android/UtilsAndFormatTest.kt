@@ -170,4 +170,88 @@ class UtilsAndFormatTest {
             assertFalse("Blank tour description", step.description.isBlank())
         }
     }
+
+    @Test
+    fun documentEngineWritesValidOoxmlDocx() {
+        val baos = java.io.ByteArrayOutputStream()
+        DocumentEngine.writeTextToDocx("Hello <World> & Friends\nLine 2", "notes.jpg", baos)
+        val bytes = baos.toByteArray()
+        assertTrue("DOCX must be non-empty", bytes.size > 100)
+        val entries = mutableMapOf<String, String>()
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { zis ->
+            while (true) {
+                val e = zis.nextEntry ?: break
+                entries[e.name] = zis.readBytes().toString(Charsets.UTF_8)
+                zis.closeEntry()
+            }
+        }
+        assertTrue(entries.containsKey("[Content_Types].xml"))
+        assertTrue(entries.containsKey("_rels/.rels"))
+        val docXml = entries["word/document.xml"] ?: error("Missing word/document.xml")
+        assertTrue(docXml.contains("Hello &lt;World&gt; &amp; Friends"))
+        assertTrue(docXml.contains("Line 2"))
+        assertTrue(docXml.contains("notes"))
+    }
+
+    @Test
+    fun visionQrPayloadsFormatWifiAndUpi() {
+        val wifi = org.lemonn.android.engine.VisionEngine.buildWifiQrPayload("Home;Net", "p:ass", "WPA")
+        assertEquals("WIFI:T:WPA;S:Home\\;Net;P:p\\:ass;;", wifi)
+        val upi = org.lemonn.android.engine.VisionEngine.buildUpiQrPayload("raditya@upi", "Raditya", "250")
+        assertTrue(upi.startsWith("upi://pay?pa=raditya%40upi"))
+        assertTrue(upi.contains("am=250"))
+        assertTrue(upi.contains("cu=INR"))
+    }
+
+    @Test
+    fun toolSearchAndLocalizationWork() {
+        val ocrHits = org.lemonn.android.ui.components.filterTools("docx")
+        assertTrue(ocrHits.isNotEmpty())
+        val trimHits = org.lemonn.android.ui.components.filterTools("20s")
+        assertTrue(trimHits.size >= 2)
+        val passportHits = org.lemonn.android.ui.components.filterTools("passport")
+        assertTrue(passportHits.isNotEmpty())
+
+        assertEquals("Convert", org.lemonn.android.ui.theme.stringsForLanguage("en").convert)
+        assertEquals("మార్చండి", org.lemonn.android.ui.theme.stringsForLanguage("te").convert)
+        assertEquals("कन्वर्ट", org.lemonn.android.ui.theme.stringsForLanguage("hi").convert)
+    }
+
+    @Test
+    fun ocrEntityExtractionAndScoringWork() {
+        val sample = "Invoice ₹1,250.50 from hello@lemonn.app call +91 9876543210 visit https://lemonn-p56s.onrender.com."
+        val entities = org.lemonn.android.engine.VisionEngine.extractOcrEntities(sample)
+        assertEquals(listOf("https://lemonn-p56s.onrender.com"), entities.urls)
+        assertEquals(listOf("hello@lemonn.app"), entities.emails)
+        assertTrue(entities.phones.any { it.contains("9876543210") })
+        assertTrue(entities.amounts.any { it.contains("1,250.50") })
+        assertTrue(
+            org.lemonn.android.engine.VisionEngine.scoreOcrText("Clear readable text here") >
+                org.lemonn.android.engine.VisionEngine.scoreOcrText(".."),
+        )
+    }
+
+    @Test
+    fun dataFormatEngineAndVaultHashWork() {
+        val rawJson = """[{"name":"Lemonn","size":30},{"name":"OCR","size":12}]"""
+        val pretty = org.lemonn.android.engine.DataFormatEngine.prettyPrintJson(rawJson)
+        assertTrue(pretty.contains("\n"))
+        val min = org.lemonn.android.engine.DataFormatEngine.minifyJson(pretty)
+        assertFalse(min.contains("\n"))
+        val csv = org.lemonn.android.engine.DataFormatEngine.jsonToCsv(rawJson)
+        assertTrue(csv.startsWith("name,size"))
+        assertTrue(csv.contains("Lemonn,30"))
+        val backJson = org.lemonn.android.engine.DataFormatEngine.csvToJson(csv)
+        assertTrue(backJson.contains("\"Lemonn\""))
+        val yaml = org.lemonn.android.engine.DataFormatEngine.jsonToYaml("""{"app":"Lemonn","offline":true}""")
+        assertTrue(yaml.contains("app: Lemonn"))
+        assertTrue(yaml.contains("offline: true"))
+
+        val salt = ByteArray(16) { it.toByte() }
+        val h1 = org.lemonn.android.data.VaultManager.hashPin("1234", salt)
+        val h2 = org.lemonn.android.data.VaultManager.hashPin("1234", salt)
+        val h3 = org.lemonn.android.data.VaultManager.hashPin("5678", salt)
+        assertEquals(h1, h2)
+        assertFalse(h1 == h3)
+    }
 }

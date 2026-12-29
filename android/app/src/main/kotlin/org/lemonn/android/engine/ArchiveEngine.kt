@@ -3,12 +3,18 @@
 package org.lemonn.android.engine
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.MimeTypeMap
+import net.lingala.zip4j.ZipFile
+import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.AesKeyStrength
+import net.lingala.zip4j.model.enums.EncryptionMethod
 import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.formatFileSize
 import org.lemonn.android.saf.OutputWriter
 import java.io.BufferedOutputStream
+import java.io.File
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -38,38 +44,179 @@ object ArchiveEngine {
         return base.ifEmpty { "file" }
     }
 
-    /** Lists ZIP entries safely without extracting them. */
-    fun listZipContents(context: Context, inputUri: android.net.Uri): String {
+    /** Creates an AES-256 password-encrypted ZIP archive offline via zip4j. */
+    fun encryptZipAes256(
+        context: Context,
+        files: List<PickedFileInfo>,
+        password: String,
+        outputStream: OutputStream,
+    ) {
+        if (files.isEmpty()) throw IllegalArgumentException("Select at least one file to lock.")
+        if (password.length < 4) throw IllegalArgumentException("Use a password of at least 4 characters.")
+
+        val stageDir = File(context.cacheDir, "lemonn_enc_${System.nanoTime()}").apply { mkdirs() }
+        val tempZip = File(context.cacheDir, "lemonn_locked_${System.nanoTime()}.zip")
+        try {
+            val used = mutableSetOf<String>()
+            val stagedFiles = mutableListOf<File>()
+            files.forEach { file ->
+                val cleanName = makeUniqueName(sanitizeEntryName(file.displayName), used)
+                val dest = File(stageDir, cleanName)
+                val input = context.contentResolver.openInputStream(file.uri)
+                    ?: throw IllegalStateException("Could not read ${file.displayName}")
+                input.use { src ->
+                    dest.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
+                }
+                stagedFiles += dest
+            }
+            val zip = ZipFile(tempZip, password.toCharArray())
+            val params = ZipParameters().apply {
+                isEncryptFiles = true
+                encryptionMethod = EncryptionMethod.AES
+                aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+            }
+            zip.addFiles(stagedFiles, params)
+            tempZip.inputStream().use { it.copyTo(outputStream, 64 * 1024) }
+            outputStream.flush()
+        } finally {
+            tempZip.delete()
+            stageDir.deleteRecursively()
+        }
+    }
+
+    /** Safely decrypts a password-protected ZIP archive (with Zip-Slip and size guards). */
+    fun decryptZipSafely(
+        context: Context,
+        inputUri: Uri,
+        password: String,
+        settings: LemonnSettings,
+    ): ZipExtractSummary {
+        if (password.isEmpty()) throw IllegalArgumentException("Enter the ZIP password.")
+        val tempZip = File(context.cacheDir, "lemonn_dec_${System.nanoTime()}.zip")
+        val usedNames = mutableSetOf<String>()
+        val extractedNames = mutableListOf<String>()
+        var totalBytes = 0L
+        var folderLabel = settings.outputFolderLabel
+        val buffer = ByteArray(64 * 1024)
+
+        try {
+            val input = context.contentResolver.openInputStream(inputUri)
+                ?: throw IllegalStateException("Could not open ZIP archive.")
+            input.use { src ->
+                tempZip.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
+            }
+            val zip = ZipFile(tempZip, password.toCharArray())
+            if (!zip.isValidZipFile) throw IllegalStateException("Not a valid ZIP archive.")
+
+            val headers = zip.fileHeaders
+            for (hdr in headers) {
+                val name = hdr.fileName
+                if (!isSafeZipEntryName(name)) {
+                    throw SecurityException("Blocked unsafe ZIP path: $name")
+                }
+                if (hdr.isDirectory) continue
+                if (extractedNames.size >= MAX_EXTRACT_ENTRIES) {
+                    throw IllegalStateException("ZIP exceeds safety limit of $MAX_EXTRACT_ENTRIES files.")
+                }
+                val cleanName = makeUniqueName(sanitizeEntryName(name), usedNames)
+                val ext = cleanName.substringAfterLast('.', "").lowercase()
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+                val target = OutputWriter.createTarget(context, cleanName, mime, settings)
+                folderLabel = target.folderLabel
+                try {
+                    zip.getInputStream(hdr).use { zis ->
+                        target.openStream().use { out ->
+                            while (true) {
+                                val read = zis.read(buffer)
+                                if (read <= 0) break
+                                totalBytes += read
+                                if (totalBytes > MAX_EXTRACT_BYTES) {
+                                    throw IllegalStateException("ZIP exceeds safety limit of 100 MB extracted.")
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.flush()
+                        }
+                    }
+                    target.finalize()
+                    extractedNames += target.displayName
+                } catch (t: Throwable) {
+                    target.deleteOnFailure()
+                    throw t
+                }
+            }
+            if (extractedNames.isEmpty()) {
+                throw IllegalStateException("No files found in this ZIP.")
+            }
+            return ZipExtractSummary(
+                extractedCount = extractedNames.size,
+                totalBytes = totalBytes,
+                folderLabel = folderLabel,
+                namesPreview = extractedNames.take(12),
+            )
+        } finally {
+            tempZip.delete()
+        }
+    }
+
+    /** Lists ZIP entries safely (supports AES-256 encrypted headers via zip4j fallback). */
+    fun listZipContents(context: Context, inputUri: Uri): String {
         val stream = context.contentResolver.openInputStream(inputUri)
             ?: throw IllegalStateException("Could not open ZIP archive.")
         val rows = mutableListOf<String>()
         var totalSize = 0L
         var unsafeCount = 0
-        stream.use { raw ->
-            ZipInputStream(raw).use { zis ->
-                while (rows.size < 250) {
-                    val entry = zis.nextEntry ?: break
-                    val name = entry.name
-                    if (!isSafeZipEntryName(name)) {
-                        unsafeCount++
+        runCatching {
+            stream.use { raw ->
+                ZipInputStream(raw).use { zis ->
+                    while (rows.size < 250) {
+                        val entry = zis.nextEntry ?: break
+                        val name = entry.name
+                        if (!isSafeZipEntryName(name)) {
+                            unsafeCount++
+                            zis.closeEntry()
+                            continue
+                        }
+                        if (!entry.isDirectory) {
+                            val size = entry.size.takeIf { it >= 0L } ?: 0L
+                            totalSize += size
+                            val sizePart = if (size > 0L) " (${formatFileSize(size)})" else ""
+                            rows += "• $name$sizePart"
+                        }
                         zis.closeEntry()
-                        continue
                     }
-                    if (!entry.isDirectory) {
-                        val size = entry.size.takeIf { it >= 0L } ?: 0L
-                        totalSize += size
-                        val sizePart = if (size > 0L) " (${formatFileSize(size)})" else ""
-                        rows += "• $name$sizePart"
-                    }
-                    zis.closeEntry()
                 }
+            }
+        }
+        var encrypted = false
+        if (rows.isEmpty()) {
+            val temp = File(context.cacheDir, "lemonn_list_${System.nanoTime()}.zip")
+            try {
+                context.contentResolver.openInputStream(inputUri)?.use { src ->
+                    temp.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
+                }
+                val zf = ZipFile(temp)
+                if (zf.isValidZipFile) {
+                    encrypted = zf.isEncrypted
+                    zf.fileHeaders.take(250).forEach { hdr ->
+                        if (!isSafeZipEntryName(hdr.fileName)) {
+                            unsafeCount++
+                        } else if (!hdr.isDirectory) {
+                            totalSize += hdr.uncompressedSize.coerceAtLeast(0L)
+                            val lock = if (hdr.isEncrypted) " [Locked]" else ""
+                            rows += "• ${hdr.fileName} (${formatFileSize(hdr.uncompressedSize.coerceAtLeast(0L))})$lock"
+                        }
+                    }
+                }
+            } finally {
+                temp.delete()
             }
         }
         if (rows.isEmpty() && unsafeCount == 0) {
             throw IllegalStateException("ZIP archive is empty or unreadable.")
         }
         return buildString {
-            appendLine("${rows.size} file(s)" + if (totalSize > 0L) " · ${formatFileSize(totalSize)}" else "")
+            appendLine("${rows.size} file(s)" + (if (totalSize > 0L) " · ${formatFileSize(totalSize)}" else "") + (if (encrypted) " · Encrypted" else ""))
             if (unsafeCount > 0) appendLine("Skipped $unsafeCount unsafe path(s).")
             appendLine()
             rows.forEach { appendLine(it) }
@@ -77,11 +224,7 @@ object ArchiveEngine {
     }
 
     /** Safely extracts a ZIP archive to the configured output folder (Downloads/Lemonn or SAF tree). */
-    fun extractZipSafely(
-        context: Context,
-        inputUri: android.net.Uri,
-        settings: LemonnSettings,
-    ): ZipExtractSummary {
+    fun extractZipSafely(context: Context, inputUri: Uri, settings: LemonnSettings): ZipExtractSummary {
         val stream = context.contentResolver.openInputStream(inputUri)
             ?: throw IllegalStateException("Could not open ZIP archive.")
         val usedNames = mutableSetOf<String>()
@@ -147,16 +290,14 @@ object ArchiveEngine {
         )
     }
 
-    fun compressToZip(
-        context: Context,
-        files: List<PickedFileInfo>,
-        outputStream: OutputStream,
-    ) {
+    fun compressToZip(context: Context, files: List<PickedFileInfo>, outputStream: OutputStream) {
         if (files.isEmpty()) throw IllegalArgumentException("No files selected to zip.")
         val usedNames = mutableSetOf<String>()
         val buffer = ByteArray(64 * 1024)
 
-        ZipOutputStream(BufferedOutputStream(outputStream)).use { zos ->
+        ZipOutputStream(BufferedOutputStream(outputStream)).apply {
+            setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+        }.use { zos ->
             files.forEach { file ->
                 val cleanName = sanitizeEntryName(file.displayName)
                 val entryName = makeUniqueName(cleanName, usedNames)
@@ -189,7 +330,6 @@ object ArchiveEngine {
         }
     }
 
-    /** Compresses a single file into a standard .gz stream. */
     fun compressToGzip(context: Context, file: PickedFileInfo, outputStream: OutputStream) {
         val input = context.contentResolver.openInputStream(file.uri)
             ?: throw IllegalStateException("Could not read ${file.displayName}")
@@ -206,7 +346,6 @@ object ArchiveEngine {
         }
     }
 
-    /** Decompresses a .gz file with a 100 MB safety cap against gzip bombs. */
     fun decompressGzip(context: Context, file: PickedFileInfo, outputStream: OutputStream) {
         val input = context.contentResolver.openInputStream(file.uri)
             ?: throw IllegalStateException("Could not open ${file.displayName}")
@@ -229,14 +368,13 @@ object ArchiveEngine {
         if (total <= 0L) throw IllegalStateException("Decompressed file is empty.")
     }
 
-    /** Writes a real POSIX ustar TAR archive (512-byte headers + 512-byte aligned payloads). */
     fun compressToTar(context: Context, files: List<PickedFileInfo>, outputStream: OutputStream) {
         if (files.isEmpty()) throw IllegalArgumentException("No files selected for TAR.")
         val used = mutableSetOf<String>()
         val buf = ByteArray(64 * 1024)
         val out = BufferedOutputStream(outputStream)
         files.forEach { file ->
-            val temp = java.io.File(context.cacheDir, "lemonn_tar_${System.nanoTime()}.tmp")
+            val temp = File(context.cacheDir, "lemonn_tar_${System.nanoTime()}.tmp")
             try {
                 val input = context.contentResolver.openInputStream(file.uri)
                     ?: throw IllegalStateException("Could not read ${file.displayName}")
@@ -266,11 +404,10 @@ object ArchiveEngine {
                 temp.delete()
             }
         }
-        out.write(ByteArray(1024)) // end-of-archive zero blocks
+        out.write(ByteArray(1024))
         out.flush()
     }
 
-    /** Writes a .tar.gz archive combining POSIX TAR + GZIP. */
     fun compressToTarGz(context: Context, files: List<PickedFileInfo>, outputStream: OutputStream) {
         java.util.zip.GZIPOutputStream(BufferedOutputStream(outputStream)).use { gzos ->
             compressToTar(context, files, gzos)
@@ -287,13 +424,13 @@ object ArchiveEngine {
             s.toByteArray(Charsets.US_ASCII).copyInto(h, offset)
             h[offset + len - 1] = 0
         }
-        writeOctal(0b110_100_100L, 100, 8) // 0644
+        writeOctal(0b110_100_100L, 100, 8)
         writeOctal(0L, 108, 8)
         writeOctal(0L, 116, 8)
         writeOctal(sizeBytes, 124, 12)
         writeOctal(System.currentTimeMillis() / 1000L, 136, 12)
         for (i in 148 until 156) h[i] = ' '.code.toByte()
-        h[156] = '0'.code.toByte() // regular file
+        h[156] = '0'.code.toByte()
         "ustar\u000000".toByteArray(Charsets.US_ASCII).copyInto(h, 257)
         val checksum = h.sumOf { (it.toInt() and 0xFF) }.toLong()
         val chkStr = java.lang.Long.toOctalString(checksum).padStart(6, '0').takeLast(6)
@@ -303,8 +440,7 @@ object ArchiveEngine {
         return h
     }
 
-    /** Safely inspects a TAR archive without extracting any bytes. */
-    fun listTarContents(context: Context, inputUri: android.net.Uri): String {
+    fun listTarContents(context: Context, inputUri: Uri): String {
         val input = context.contentResolver.openInputStream(inputUri)
             ?: throw IllegalStateException("Could not open TAR archive.")
         val header = ByteArray(512)
@@ -348,43 +484,66 @@ object ArchiveEngine {
         }.trim()
     }
 
-    /** Security audit for a ZIP archive: checks path traversal, zip-bomb ratio, and file stats. */
-    fun auditZip(context: Context, inputUri: android.net.Uri, archiveBytes: Long): String {
-        val stream = context.contentResolver.openInputStream(inputUri)
-            ?: throw IllegalStateException("Could not open ZIP archive.")
+    fun auditZip(context: Context, inputUri: Uri, archiveBytes: Long): String {
         var fileCount = 0
         var unsafePaths = 0
         var totalUnpacked = 0L
         var largestName = ""
         var largestSize = 0L
-        stream.use { raw ->
-            ZipInputStream(raw).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    if (!isSafeZipEntryName(entry.name)) {
-                        unsafePaths++
-                    }
-                    if (!entry.isDirectory) {
+        var encrypted = false
+        val temp = File(context.cacheDir, "lemonn_aud_${System.nanoTime()}.zip")
+        try {
+            context.contentResolver.openInputStream(inputUri)?.use { src ->
+                temp.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
+            } ?: throw IllegalStateException("Could not open ZIP archive.")
+            val zf = ZipFile(temp)
+            if (zf.isValidZipFile) {
+                encrypted = zf.isEncrypted
+                zf.fileHeaders.forEach { hdr ->
+                    if (!isSafeZipEntryName(hdr.fileName)) unsafePaths++
+                    if (!hdr.isDirectory) {
                         fileCount++
-                        val s = entry.size.takeIf { it >= 0L } ?: 0L
+                        val s = hdr.uncompressedSize.coerceAtLeast(0L)
                         totalUnpacked += s
                         if (s > largestSize) {
                             largestSize = s
-                            largestName = entry.name
+                            largestName = hdr.fileName
                         }
                     }
-                    zis.closeEntry()
+                }
+            } else {
+                temp.inputStream().use { raw ->
+                    ZipInputStream(raw).use { zis ->
+                        while (true) {
+                            val entry = zis.nextEntry ?: break
+                            if (!isSafeZipEntryName(entry.name)) unsafePaths++
+                            if (!entry.isDirectory) {
+                                fileCount++
+                                val s = entry.size.takeIf { it >= 0L } ?: 0L
+                                totalUnpacked += s
+                                if (s > largestSize) {
+                                    largestSize = s
+                                    largestName = entry.name
+                                }
+                            }
+                            zis.closeEntry()
+                        }
+                    }
                 }
             }
+        } finally {
+            temp.delete()
         }
         val ratio = if (archiveBytes > 0L && totalUnpacked > 0L) totalUnpacked.toDouble() / archiveBytes.toDouble() else 0.0
         val status = when {
             unsafePaths > 0 -> "WARNING: Unsafe path(s) detected"
             ratio >= 50.0 -> "CAUTION: Very high compression ratio"
+            encrypted -> "Clean & encrypted (password-protected)"
             else -> "Clean — no traversal issues"
         }
         return buildString {
             appendLine("Security: $status")
+            appendLine("Encrypted: ${if (encrypted) "Yes (AES / password)" else "No"}")
             appendLine("Files: $fileCount")
             appendLine("Unsafe paths: $unsafePaths")
             if (totalUnpacked > 0L) appendLine("Unpacked size: ${formatFileSize(totalUnpacked)}")

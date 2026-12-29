@@ -46,6 +46,7 @@ import org.lemonn.android.ui.theme.LemonYellow
 fun TargetSizeDialog(
     title: String,
     initialBytes: Long = 200L * 1024L,
+    isVideo: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (targetBytes: Long, saveAsPreset: Boolean) -> Unit,
 ) {
@@ -67,14 +68,24 @@ fun TargetSizeDialog(
         raw.takeIf { it in (10L * 1024L)..(100L * 1024L * 1024L) }
     }
 
-    val quickChips = listOf(
-        "50 KB" to (50L to false),
-        "100 KB" to (100L to false),
-        "200 KB" to (200L to false),
-        "500 KB" to (500L to false),
-        "1 MB" to (1L to true),
-        "2 MB" to (2L to true),
-    )
+    val quickChips = if (isVideo) {
+        listOf(
+            "8 MB" to (8L to true),
+            "16 MB" to (16L to true),
+            "25 MB" to (25L to true),
+            "50 MB" to (50L to true),
+            "100 MB" to (100L to true),
+        )
+    } else {
+        listOf(
+            "50 KB" to (50L to false),
+            "100 KB" to (100L to false),
+            "200 KB" to (200L to false),
+            "500 KB" to (500L to false),
+            "1 MB" to (1L to true),
+            "2 MB" to (2L to true),
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

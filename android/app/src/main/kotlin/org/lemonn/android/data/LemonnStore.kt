@@ -24,6 +24,7 @@ class LemonnStore(context: Context) {
         replaceOriginal = prefs.getBoolean(KEY_REPLACE_ORIGINAL, false),
         keepHistory = prefs.getBoolean(KEY_KEEP_HISTORY, true),
         soundEffectsEnabled = prefs.getBoolean(KEY_SOUND_EFFECTS, true),
+        languageCode = prefs.getString(KEY_LANGUAGE_CODE, "en") ?: "en",
     )
 
     fun saveSettings(settings: LemonnSettings) {
@@ -38,6 +39,7 @@ class LemonnStore(context: Context) {
             .putBoolean(KEY_REPLACE_ORIGINAL, settings.replaceOriginal)
             .putBoolean(KEY_KEEP_HISTORY, settings.keepHistory)
             .putBoolean(KEY_SOUND_EFFECTS, settings.soundEffectsEnabled)
+            .putString(KEY_LANGUAGE_CODE, settings.languageCode)
             .apply()
     }
 
@@ -147,6 +149,7 @@ class LemonnStore(context: Context) {
         private const val KEY_REPLACE_ORIGINAL = "replace_original"
         private const val KEY_KEEP_HISTORY = "keep_history"
         private const val KEY_SOUND_EFFECTS = "sound_effects"
+        private const val KEY_LANGUAGE_CODE = "language_code"
         private const val KEY_HISTORY_JSON = "history_json"
         private const val KEY_PRESETS_JSON = "presets_json"
         private const val DEFAULT_FOLDER_LABEL = "Downloads/Lemonn"

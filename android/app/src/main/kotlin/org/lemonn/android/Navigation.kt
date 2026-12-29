@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
@@ -73,19 +74,38 @@ import org.lemonn.android.ui.components.AppTourOverlay
 import org.lemonn.android.ui.components.TargetSizeDialog
 import org.lemonn.android.ui.components.TourDestination
 import org.lemonn.android.ui.components.TourTarget
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.semantics.Role
+import org.lemonn.android.model.FileCategory
+import org.lemonn.android.ui.components.ToolSearchDialog
+import org.lemonn.android.ui.screens.AudioStudioScreen
+import org.lemonn.android.ui.screens.DocumentScanScreen
+import org.lemonn.android.ui.screens.DuplicateFinderScreen
 import org.lemonn.android.ui.screens.GuideScreen
 import org.lemonn.android.ui.screens.HistoryScreen
 import org.lemonn.android.ui.screens.HomeScreen
+import org.lemonn.android.ui.screens.IdCardPdfScreen
 import org.lemonn.android.ui.screens.IntroScreen
+import org.lemonn.android.ui.screens.MediaTrimScreen
 import org.lemonn.android.ui.screens.PdfPagesScreen
+import org.lemonn.android.ui.screens.PdfSignScreen
+import org.lemonn.android.ui.screens.PhotoEditScreen
+import org.lemonn.android.ui.screens.QrGeneratorScreen
 import org.lemonn.android.ui.screens.RenameScreen
 import org.lemonn.android.ui.screens.ResultScreen
 import org.lemonn.android.ui.screens.SettingsScreen
 import org.lemonn.android.ui.screens.UpdateOverlayScreen
-import org.lemonn.android.ui.screens.VideoTrimScreen
+import org.lemonn.android.ui.screens.VaultScreen
+import org.lemonn.android.ui.theme.AppLanguage
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.ProvideLemonnStrings
 import org.lemonn.android.update.UpdateManager
 import org.lemonn.android.update.UpdateState
 
@@ -106,13 +126,20 @@ private fun missingDevicePermissions(context: Context): Array<String> {
 }
 
 @Composable
-fun MainNavigation(vm: LemonnViewModel = viewModel()) {
+fun MainNavigation(
+    vm: LemonnViewModel = viewModel(),
+    pendingShortcut: String? = null,
+    onConsumeShortcut: () -> Unit = {},
+    pendingHandoff: ShareToolHandoff? = null,
+    onConsumeHandoff: () -> Unit = {},
+) {
     val context = LocalContext.current
-    // Always start on the CGI opening screen on cold launch.
-    // The "Get started" intro cards only appear on first install, after an update, or via Settings.
+    // Play the CGI opening animation ONLY on a true fresh process launch (after closing from Recents).
+    // When returning from background or recreating Activity while alive, resume directly where the user was!
     val needsGetStartedOnLaunch = remember { vm.shouldShowGetStarted() }
+    val showIntroInitially = remember { needsGetStartedOnLaunch || !LemonnViewModel.hasPlayedColdSplash }
     var introModeIsManual by remember { mutableStateOf(false) }
-    val backStack = rememberNavBackStack(IntroKey)
+    val backStack = rememberNavBackStack(if (showIntroInitially) IntroKey else HomeKey)
 
     val selectedMode by vm.selectedMode.collectAsState()
     val selectedSubfolder by vm.selectedSubfolder.collectAsState()
@@ -130,9 +157,14 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     val currentVersion = remember { UpdateManager.currentVersionName(context) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showPresetsDialog by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var zipPasswordMode by remember { mutableStateOf<SliceAction?>(null) }
+    var zipPasswordInput by remember { mutableStateOf("") }
     var updateOverlayDismissed by remember { mutableStateOf(false) }
     var targetSizeAction by remember { mutableStateOf<SliceAction?>(null) }
     var activeRepeatAction by remember { mutableStateOf<SliceAction?>(null) }
+    var resultIsFromHistory by remember { mutableStateOf(false) }
     var activeNotices by remember { mutableStateOf<List<ActiveNotice>>(emptyList()) }
     var tourStepIndex by remember { mutableStateOf<Int?>(null) }
     val tourAnchors = remember { mutableStateMapOf<TourTarget, Rect>() }
@@ -270,10 +302,12 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     LaunchedEffect(navEvent) {
         when (navEvent) {
             PostActionNav.RENAME -> {
+                resultIsFromHistory = false
                 vm.clearNavEvent()
                 showSingleOutcome(RenameKey)
             }
             PostActionNav.RESULT -> {
+                resultIsFromHistory = false
                 vm.clearNavEvent()
                 showSingleOutcome(ResultKey)
             }
@@ -307,13 +341,16 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                 val first = vm.pickedFiles.value.firstOrNull() ?: return@rememberLauncherForActivityResult
                 openUri(first.uri, first.mimeType)
             }
-            SliceAction.PDF_MANAGE_PAGES -> {
-                backStack.add(PdfPagesKey)
+            SliceAction.PDF_MANAGE_PAGES -> backStack.add(PdfPagesKey)
+            SliceAction.PDF_ESIGN, SliceAction.PDF_WATERMARK -> backStack.add(PdfSignKey)
+            SliceAction.IMAGE_EDIT -> backStack.add(PhotoEditKey)
+            SliceAction.AUDIO_STUDIO -> backStack.add(AudioStudioKey)
+            SliceAction.VIDEO_TRIM_CUSTOM, SliceAction.AUDIO_TRIM_CUSTOM -> backStack.add(MediaTrimKey)
+            SliceAction.ZIP_ENCRYPT, SliceAction.ZIP_DECRYPT -> {
+                zipPasswordInput = ""
+                zipPasswordMode = pending
             }
-            SliceAction.VIDEO_TRIM_CUSTOM -> {
-                backStack.add(VideoTrimKey)
-            }
-            SliceAction.IMAGE_COMPRESS_200KB, SliceAction.PDF_COMPRESS -> {
+            SliceAction.IMAGE_COMPRESS_200KB, SliceAction.PDF_COMPRESS, SliceAction.VIDEO_COMPRESS_MB -> {
                 targetSizeAction = pending
             }
             else -> vm.runAction(pending)
@@ -381,13 +418,22 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
     if (targetSizeAction != null) {
         val actionForSize = targetSizeAction!!
         TargetSizeDialog(
-            title = if (actionForSize == SliceAction.PDF_COMPRESS) "Compress PDF to size" else "Compress image to size",
-            initialBytes = 200L * 1024L,
+            title = when (actionForSize) {
+                SliceAction.PDF_COMPRESS -> "Compress PDF to size"
+                SliceAction.VIDEO_COMPRESS_MB -> "Compress video to target MB"
+                else -> "Compress image to size"
+            },
+            initialBytes = if (actionForSize == SliceAction.VIDEO_COMPRESS_MB) 16L * 1024L * 1024L else 200L * 1024L,
+            isVideo = actionForSize == SliceAction.VIDEO_COMPRESS_MB,
             onDismiss = { targetSizeAction = null },
             onConfirm = { bytes, saveAsPreset ->
                 targetSizeAction = null
                 if (saveAsPreset) {
-                    val prefix = if (actionForSize == SliceAction.PDF_COMPRESS) "PDF" else "JPG"
+                    val prefix = when (actionForSize) {
+                        SliceAction.PDF_COMPRESS -> "PDF"
+                        SliceAction.VIDEO_COMPRESS_MB -> "MP4"
+                        else -> "JPG"
+                    }
                     vm.addPreset("$prefix ≤${formatFileSize(bytes)}", actionForSize, bytes)
                     Toast.makeText(context, "Preset saved for Share menu", Toast.LENGTH_SHORT).show()
                 }
@@ -697,6 +743,250 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
         navigateToTab(BottomTab.CIRCLE)
     }
 
+    LaunchedEffect(pendingHandoff?.token) {
+        val handoff = pendingHandoff ?: return@LaunchedEffect
+        onConsumeHandoff()
+        val action = runCatching { SliceAction.valueOf(handoff.actionName) }.getOrNull() ?: return@LaunchedEffect
+        LemonnViewModel.hasPlayedColdSplash = true
+        backStack.clear()
+        backStack.add(HomeKey)
+        if (handoff.uris.isNotEmpty()) {
+            vm.setPickedUris(handoff.uris)
+        }
+        when (action) {
+            SliceAction.QR_GENERATE -> backStack.add(QrGeneratorKey)
+            SliceAction.DOC_SCAN -> backStack.add(DocumentScanKey)
+            SliceAction.ID_CARD_PDF -> backStack.add(IdCardPdfKey)
+            SliceAction.VAULT -> backStack.add(VaultKey)
+            SliceAction.FIND_DUPLICATES -> backStack.add(DuplicateFinderKey)
+            SliceAction.PDF_MANAGE_PAGES -> backStack.add(PdfPagesKey)
+            SliceAction.PDF_ESIGN, SliceAction.PDF_WATERMARK -> backStack.add(PdfSignKey)
+            SliceAction.IMAGE_EDIT -> backStack.add(PhotoEditKey)
+            SliceAction.AUDIO_STUDIO -> backStack.add(AudioStudioKey)
+            SliceAction.VIDEO_TRIM_CUSTOM, SliceAction.AUDIO_TRIM_CUSTOM -> backStack.add(MediaTrimKey)
+            SliceAction.ZIP_ENCRYPT, SliceAction.ZIP_DECRYPT -> {
+                zipPasswordInput = ""
+                zipPasswordMode = action
+            }
+            SliceAction.IMAGE_COMPRESS_200KB, SliceAction.PDF_COMPRESS, SliceAction.VIDEO_COMPRESS_MB -> {
+                targetSizeAction = action
+            }
+            else -> vm.runAction(action)
+        }
+    }
+
+    LaunchedEffect(pendingShortcut) {
+        val sc = pendingShortcut ?: return@LaunchedEffect
+        onConsumeShortcut()
+        backStack.clear()
+        backStack.add(HomeKey)
+        when (sc) {
+            "qr_make" -> backStack.add(QrGeneratorKey)
+            "doc_scan" -> backStack.add(DocumentScanKey)
+            "compress" -> {
+                vm.setPendingAction(SliceAction.IMAGE_COMPRESS_200KB)
+                launchFilePickerWithPermissions(arrayOf("image/*"))
+            }
+            "search" -> showSearchDialog = true
+        }
+    }
+
+    fun triggerSliceAction(action: SliceAction) {
+        when (action) {
+            SliceAction.QR_GENERATE -> {
+                backStack.add(QrGeneratorKey)
+                return
+            }
+            SliceAction.DOC_SCAN -> {
+                backStack.add(DocumentScanKey)
+                return
+            }
+            SliceAction.ID_CARD_PDF -> {
+                backStack.add(IdCardPdfKey)
+                return
+            }
+            SliceAction.VAULT -> {
+                backStack.add(VaultKey)
+                return
+            }
+            SliceAction.FIND_DUPLICATES -> {
+                backStack.add(DuplicateFinderKey)
+                return
+            }
+            else -> Unit
+        }
+        if (pickedFiles.isEmpty()) {
+            vm.setPendingAction(action)
+            launchFilePickerWithPermissions(SliceCatalog.mimeFilterFor(selectedMode, action))
+        } else {
+            when (action) {
+                SliceAction.DIRECT_SHARE -> {
+                    val first = pickedFiles.first()
+                    shareUri(first.uri, first.mimeType, first.displayName)
+                }
+                SliceAction.DIRECT_OPEN -> {
+                    val first = pickedFiles.first()
+                    openUri(first.uri, first.mimeType)
+                }
+                SliceAction.PDF_MANAGE_PAGES -> backStack.add(PdfPagesKey)
+                SliceAction.PDF_ESIGN, SliceAction.PDF_WATERMARK -> backStack.add(PdfSignKey)
+                SliceAction.IMAGE_EDIT -> backStack.add(PhotoEditKey)
+                SliceAction.AUDIO_STUDIO -> backStack.add(AudioStudioKey)
+                SliceAction.VIDEO_TRIM_CUSTOM, SliceAction.AUDIO_TRIM_CUSTOM -> backStack.add(MediaTrimKey)
+                SliceAction.ZIP_ENCRYPT, SliceAction.ZIP_DECRYPT -> {
+                    zipPasswordInput = ""
+                    zipPasswordMode = action
+                }
+                SliceAction.IMAGE_COMPRESS_200KB, SliceAction.PDF_COMPRESS, SliceAction.VIDEO_COMPRESS_MB -> targetSizeAction = action
+                else -> vm.runAction(action)
+            }
+        }
+    }
+
+    if (showSearchDialog) {
+        ToolSearchDialog(
+            onDismiss = { showSearchDialog = false },
+            onSelectTool = { tool ->
+                showSearchDialog = false
+                triggerSliceAction(tool.action)
+            },
+        )
+    }
+
+    if (showLanguageDialog) {
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = LemonCream,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text("Language / భాష / भाषा", style = MaterialTheme.typography.titleLarge, color = LemonInk)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        val active = settings.languageCode == lang.code
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) LemonInk else LemonYellow.copy(alpha = 0.4f))
+                                .border(1.5.dp, LemonInk, RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) {
+                                    vm.setLanguage(lang.code)
+                                    showLanguageDialog = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = lang.nativeLabel,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) LemonYellow else LemonInk,
+                            )
+                            if (active) {
+                                Text("✓", style = MaterialTheme.typography.labelLarge, color = LemonYellow)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showLanguageDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Close", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                }
+            },
+        )
+    }
+
+    if (zipPasswordMode != null) {
+        val isEncrypt = zipPasswordMode == SliceAction.ZIP_ENCRYPT
+        AlertDialog(
+            onDismissRequest = { zipPasswordMode = null },
+            containerColor = LemonCream,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = if (isEncrypt) "Lock ZIP (AES-256)" else "Unlock ZIP",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = LemonInk,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isEncrypt) "Choose a password (min 4 characters) to encrypt locally with AES-256." else "Enter the password to decrypt and extract locally.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LemonInk,
+                    )
+                    OutlinedTextField(
+                        value = zipPasswordInput,
+                        onValueChange = { zipPasswordInput = it },
+                        label = { Text("Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = LemonInk,
+                            unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
+                            focusedTextColor = LemonInk,
+                            unfocusedTextColor = LemonInk,
+                            cursorColor = LemonInk,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pwd = zipPasswordInput
+                        val enc = isEncrypt
+                        zipPasswordMode = null
+                        zipPasswordInput = ""
+                        if (enc) vm.runZipEncrypt(pwd) else vm.runZipDecrypt(pwd)
+                    },
+                    enabled = if (isEncrypt) zipPasswordInput.length >= 4 else zipPasswordInput.isNotEmpty(),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LemonInk, contentColor = LemonYellow),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(if (isEncrypt) "Lock ZIP" else "Unlock", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { zipPasswordMode = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                }
+            },
+        )
+    }
+
+    fun returnToCircleSection() {
+        activeRepeatAction = null
+        resultIsFromHistory = false
+        vm.clearActiveResult()
+        backStack.removeAll { it == RenameKey || it == ResultKey }
+        if (backStack.isEmpty()) backStack.add(HomeKey)
+    }
+
+    // Explicit BackHandler ensures pressing Back from Result, Rename, or any subfolder ALWAYS returns
+    // cleanly to the active Convert / Tools / Actions section instead of exiting to the phone Home screen!
+    val currentTopKey = backStack.lastOrNull()
+    BackHandler(
+        enabled = currentTopKey == RenameKey ||
+            currentTopKey == ResultKey ||
+            (currentTopKey == HomeKey && selectedSubfolder != null) ||
+            backStack.size > 1,
+    ) {
+        when {
+            currentTopKey == RenameKey || currentTopKey == ResultKey -> returnToCircleSection()
+            currentTopKey == HomeKey && selectedSubfolder != null -> vm.exitSubfolder()
+            backStack.size > 1 -> backStack.removeLastOrNull()
+        }
+    }
+
+    ProvideLemonnStrings(settings.languageCode) {
     Box(modifier = Modifier.fillMaxSize()) {
     NavDisplay(
         backStack = backStack,
@@ -725,6 +1015,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     onGetStarted = {
                         val shouldStartTour = !introModeIsManual && !settings.hasCompletedTour
                         introModeIsManual = false
+                        LemonnViewModel.hasPlayedColdSplash = true
                         vm.completeIntro()
                         val mustAskNotifFirst = !settings.hasSentWelcomeNotification &&
                             !ConversionNotifier.canPost(context) &&
@@ -747,6 +1038,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         }
                     },
                     onSplashFinished = {
+                        LemonnViewModel.hasPlayedColdSplash = true
                         backStack.clear()
                         backStack.add(HomeKey)
                     },
@@ -761,6 +1053,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     selectedSliceId = selectedSliceId,
                     isWorking = isWorking,
                     batchProgress = batchProgress,
+                    recentEntries = history.take(2),
                     hasActiveNotifications = activeNotices.isNotEmpty(),
                     onSelectMode = vm::selectMode,
                     onExitSubfolder = vm::exitSubfolder,
@@ -773,31 +1066,28 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         }
                         vm.selectSlice(slice.id)
                         val action = slice.action ?: return@HomeScreen
-                        if (pickedFiles.isEmpty()) {
-                            vm.setPendingAction(action)
-                            launchFilePickerWithPermissions(SliceCatalog.mimeFilterFor(selectedMode, action))
-                        } else {
-                            when (action) {
-                                SliceAction.DIRECT_SHARE -> {
-                                    val first = pickedFiles.first()
-                                    shareUri(first.uri, first.mimeType, first.displayName)
-                                }
-                                SliceAction.DIRECT_OPEN -> {
-                                    val first = pickedFiles.first()
-                                    openUri(first.uri, first.mimeType)
-                                }
-                                SliceAction.PDF_MANAGE_PAGES -> {
-                                    backStack.add(PdfPagesKey)
-                                }
-                                SliceAction.VIDEO_TRIM_CUSTOM -> {
-                                    backStack.add(VideoTrimKey)
-                                }
-                                SliceAction.IMAGE_COMPRESS_200KB, SliceAction.PDF_COMPRESS -> {
-                                    targetSizeAction = action
-                                }
-                                else -> vm.runAction(action)
-                            }
+                        triggerSliceAction(action)
+                    },
+                    onSearchClick = { showSearchDialog = true },
+                    onRecentClick = { entry ->
+                        val uri = entry.outputUriString?.let { Uri.parse(it) }
+                        activeRepeatAction = entry.actionName?.let { name ->
+                            runCatching { SliceAction.valueOf(name) }.getOrNull()
                         }
+                        resultIsFromHistory = true
+                        vm.showResult(
+                            ResultInfo(
+                                outputName = entry.outputName,
+                                outputSizeBytes = entry.sizeBytes,
+                                savedLocation = entry.savedLocation,
+                                checkPassed = entry.checkPassed,
+                                checkLabel = if (entry.checkPassed) "Passed" else "Failed",
+                                outputUri = uri,
+                                outputMimeType = entry.outputMimeType,
+                            ),
+                            historyEntryId = entry.id,
+                        )
+                        showSingleOutcome(ResultKey)
                     },
                     onChooseFile = {
                         vm.setPendingAction(null)
@@ -827,6 +1117,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         activeRepeatAction = entry.actionName?.let { name ->
                             runCatching { SliceAction.valueOf(name) }.getOrNull()
                         }
+                        resultIsFromHistory = true
                         vm.showResult(
                             ResultInfo(
                                 outputName = entry.outputName,
@@ -865,6 +1156,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                     allFilesAllowed = allFilesAllowed,
                     presetsCount = presets.size,
                     onManagePresets = { showPresetsDialog = true },
+                    onPickLanguage = { showLanguageDialog = true },
+                    onOpenVault = { backStack.add(VaultKey) },
+                    onOpenDuplicates = { backStack.add(DuplicateFinderKey) },
                     onManageFileAccess = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             openAllFilesAccessSettings()
@@ -941,11 +1235,103 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                 if (videoFile == null) {
                     backStack.removeLastOrNull()
                 } else {
-                    VideoTrimScreen(
+                    MediaTrimScreen(
                         file = videoFile,
+                        isAudioOnly = videoFile.category == FileCategory.AUDIO,
                         isWorking = isWorking,
-                        onRunTrim = { startMs, endMs, target ->
-                            vm.runVideoTrim(startMs, endMs, target)
+                        onRunTrim = { startMs, endMs, target, exportWav ->
+                            vm.runVideoTrim(startMs, endMs, target, exportWav)
+                        },
+                        onBack = { backStack.removeLastOrNull() },
+                    )
+                }
+            }
+            entry<MediaTrimKey> {
+                val mediaFile = pickedFiles.firstOrNull()
+                if (mediaFile == null) {
+                    backStack.removeLastOrNull()
+                } else {
+                    MediaTrimScreen(
+                        file = mediaFile,
+                        isAudioOnly = mediaFile.category == FileCategory.AUDIO,
+                        isWorking = isWorking,
+                        onRunTrim = { startMs, endMs, target, exportWav ->
+                            vm.runVideoTrim(startMs, endMs, target, exportWav)
+                        },
+                        onBack = { backStack.removeLastOrNull() },
+                    )
+                }
+            }
+            entry<QrGeneratorKey> {
+                QrGeneratorScreen(
+                    isWorking = isWorking,
+                    onSaveQrPng = { payload, stem -> vm.runQrGenerate(payload, stem) },
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+            entry<DocumentScanKey> {
+                DocumentScanScreen(
+                    isWorking = isWorking,
+                    onExportPdf = { pages -> vm.runDocumentScanPdf(pages) },
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+            entry<PhotoEditKey> {
+                val imgFile = pickedFiles.firstOrNull()
+                if (imgFile == null) {
+                    backStack.removeLastOrNull()
+                } else {
+                    PhotoEditScreen(
+                        file = imgFile,
+                        isWorking = isWorking,
+                        onSave = { crop, scalePct, brightness, contrast, watermark, asPng ->
+                            vm.runPhotoEdit(crop, scalePct, brightness, contrast, watermark, asPng)
+                        },
+                        onSavePassportSheet = { copies, brightness, contrast ->
+                            vm.runPassportSheet(copies, brightness, contrast)
+                        },
+                        onBack = { backStack.removeLastOrNull() },
+                    )
+                }
+            }
+            entry<IdCardPdfKey> {
+                IdCardPdfScreen(
+                    isWorking = isWorking,
+                    onSavePdf = { front, back -> vm.runIdCardPdf(front, back) },
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+            entry<AudioStudioKey> {
+                val audioFile = pickedFiles.firstOrNull()
+                if (audioFile == null) {
+                    backStack.removeLastOrNull()
+                } else {
+                    AudioStudioScreen(
+                        file = audioFile,
+                        isWorking = isWorking,
+                        onProcess = { gain, normalize, speed ->
+                            vm.runAudioStudio(gain, normalize, speed)
+                        },
+                        onBack = { backStack.removeLastOrNull() },
+                    )
+                }
+            }
+            entry<VaultKey> {
+                VaultScreen(onBack = { backStack.removeLastOrNull() })
+            }
+            entry<DuplicateFinderKey> {
+                DuplicateFinderScreen(onBack = { backStack.removeLastOrNull() })
+            }
+            entry<PdfSignKey> {
+                val pdfFile = pickedFiles.firstOrNull()
+                if (pdfFile == null) {
+                    backStack.removeLastOrNull()
+                } else {
+                    PdfSignScreen(
+                        file = pdfFile,
+                        isWorking = isWorking,
+                        onSaveSignedPdf = { pageIdx, sigBmp, normX, normY, watermark ->
+                            vm.runPdfSignOrWatermark(pageIdx, sigBmp, normX, normY, watermark)
                         },
                         onBack = { backStack.removeLastOrNull() },
                     )
@@ -983,6 +1369,9 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                 )
                 ResultScreen(
                     result = info,
+                    sourceImageUri = if (!resultIsFromHistory) {
+                        pickedFiles.firstOrNull()?.takeIf { it.category == FileCategory.IMAGE }?.uri
+                    } else null,
                     onShare = {
                         val uri = info.outputUri ?: return@ResultScreen
                         shareUri(uri, info.outputMimeType ?: "*/*", info.outputName)
@@ -1013,10 +1402,24 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
                         cb.setPrimaryClip(ClipData.newPlainText("Lemonn Result", payload))
                         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                     },
+                    onExportTextPdf = { text, name -> vm.exportTextToPdf(text, name) },
+                    onExportTextDocx = { text, name -> vm.exportTextToDocx(text, name) },
+                    onExportTextTxt = { text, name -> vm.exportTextToTxt(text, name) },
+                    onOpenUrl = { url ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }.onFailure {
+                            Toast.makeText(context, "Could not open link.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onBack = ::returnToCircleSection,
                     onConvertAnother = {
+                        // Return straight to the active Convert / Tools / Actions section without exiting!
                         activeRepeatAction = null
-                        vm.clearSelection()
-                        navigateToTab(BottomTab.CIRCLE)
+                        resultIsFromHistory = false
+                        vm.clearActiveResult()
+                        backStack.clear()
+                        backStack.add(HomeKey)
                     },
                 )
             }
@@ -1064,6 +1467,7 @@ fun MainNavigation(vm: LemonnViewModel = viewModel()) {
             onInstallNow = { file -> UpdateManager.installUpdate(context, file) },
             onDismissToBackground = { updateOverlayDismissed = true },
         )
+    }
     }
     }
 }

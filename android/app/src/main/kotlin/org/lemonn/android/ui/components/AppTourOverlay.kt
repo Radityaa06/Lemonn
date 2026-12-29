@@ -107,8 +107,8 @@ object AppTourCatalog {
             placeAtTop = true,
         ),
         TourStep(
-            title = "Alerts & updates",
-            description = "Check welcome, conversion, and GitHub APK update alerts — or clear them all in one tap.",
+            title = "Alerts, Search & Recent",
+            description = "Tap Search to jump straight to any tool (OCR, Vault, ID Card PDF, Audio Studio), check Recent files below, or tap the bell for alerts.",
             destination = TourDestination.HOME,
             target = TourTarget.BELL,
             cornerRadiusDp = 40f,

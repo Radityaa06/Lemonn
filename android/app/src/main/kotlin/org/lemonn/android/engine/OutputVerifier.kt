@@ -47,6 +47,40 @@ object OutputVerifier {
         val ext = displayName.substringAfterLast('.', "").lowercase()
 
         return when {
+            lowerMime == "image/gif" || ext == "gif" -> {
+                val ok = runCatching {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val hdr = ByteArray(6)
+                        val r = input.read(hdr)
+                        val tag = String(hdr, 0, r.coerceAtLeast(0), Charsets.US_ASCII)
+                        tag == "GIF89a" || tag == "GIF87a"
+                    } ?: false
+                }.getOrDefault(false)
+                if (ok && sizeBytes > 64L) VerificationResult(true, "Passed (GIF)", sizeBytes)
+                else VerificationResult(false, "Failed (GIF)", sizeBytes, "Generated GIF header is invalid.")
+            }
+
+            ext == "docx" || lowerMime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> {
+                var hasDocXml = false
+                val ok = runCatching {
+                    resolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw).use { zis ->
+                            while (true) {
+                                val entry = zis.nextEntry ?: break
+                                if (entry.name == "word/document.xml") {
+                                    hasDocXml = true
+                                    break
+                                }
+                                zis.closeEntry()
+                            }
+                        }
+                    }
+                    hasDocXml
+                }.getOrDefault(false)
+                if (ok) VerificationResult(true, "Passed (DOCX)", sizeBytes)
+                else VerificationResult(false, "Failed (DOCX)", sizeBytes, "Generated DOCX is missing document.xml.")
+            }
+
             lowerMime.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "webp") -> {
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 val ok = runCatching {
@@ -97,7 +131,16 @@ object OutputVerifier {
                         val plural = if (entries == 1) "1 file" else "$entries files"
                         VerificationResult(true, "Passed ($plural)", sizeBytes)
                     }
-                    else -> VerificationResult(false, "Failed (ZIP)", sizeBytes, "Generated ZIP archive could not be read.")
+                    else -> {
+                        // AES-256 zip4j archives can confuse java.util.zip.ZipInputStream; verify PK signature
+                        val pkOk = runCatching {
+                            resolver.openInputStream(uri)?.use { input ->
+                                input.read() == 0x50 && input.read() == 0x4B
+                            } ?: false
+                        }.getOrDefault(false)
+                        if (pkOk && sizeBytes > 22L) VerificationResult(true, "Passed (ZIP)", sizeBytes)
+                        else VerificationResult(false, "Failed (ZIP)", sizeBytes, "Generated ZIP archive could not be read.")
+                    }
                 }
             }
 

@@ -5,10 +5,12 @@ package org.lemonn.android.engine
 import android.content.Context
 import android.net.Uri
 import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
 
 /**
- * Pure offline text & lightweight markup converter for Android docs (TXT, MD, HTML, CSV, JSON, LOG).
+ * Pure offline text, markup, and OOXML Word (.docx) generator/converter for Android docs.
  */
 object DocumentEngine {
     private const val MAX_TEXT_BYTES = 1024 * 1024L // 1 MB safety cap
@@ -27,7 +29,9 @@ object DocumentEngine {
             }
             out.toByteArray()
         } ?: throw IllegalStateException("Could not read document.")
-        return String(bytes, Charsets.UTF_8)
+        // Strip UTF-8 BOM if present, and gracefully handle Windows/Excel ISO-8859-1 files
+        val utf8 = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+        return if (utf8.contains('\uFFFD')) String(bytes, Charsets.ISO_8859_1) else utf8
     }
 
     fun toPlainTextString(raw: String, sourceName: String): String {
@@ -73,6 +77,82 @@ object DocumentEngine {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+
+    internal fun escapeXml(text: String): String = text
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+        .replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), "")
+
+    /**
+     * Generates a real standards-compliant OOXML Microsoft Word (.docx) document purely offline.
+     * Opens cleanly in Microsoft Word, Google Docs, LibreOffice, and Android office viewers.
+     */
+    fun writeTextToDocx(
+        text: String,
+        title: String,
+        outputStream: OutputStream,
+    ) {
+        val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>"""
+
+        val rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"""
+
+        val bodyXml = buildString {
+            val cleanTitle = title.substringBeforeLast('.').trim()
+            if (cleanTitle.isNotEmpty()) {
+                append("""<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="33312E"/></w:rPr><w:t xml:space="preserve">${escapeXml(cleanTitle)}</w:t></w:r></w:p>""")
+            }
+            val lines = text.replace("\r\n", "\n").replace("\r", "\n").split('\n')
+            if (lines.isEmpty() || (lines.size == 1 && lines[0].isBlank())) {
+                append("""<w:p><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p>""")
+            } else {
+                for (line in lines) {
+                    val trimmed = line.trim()
+                    when {
+                        trimmed.isEmpty() -> append("""<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>""")
+                        trimmed.startsWith("--- Page ") && trimmed.endsWith(" ---") -> {
+                            append("""<w:p><w:pPr><w:spacing w:before="180" w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/><w:color w:val="33312E"/></w:rPr><w:t xml:space="preserve">${escapeXml(trimmed.removeSurrounding("--- ", " ---"))}</w:t></w:r></w:p>""")
+                        }
+                        trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                            append("""<w:p><w:pPr><w:ind w:left="360"/><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/><w:color w:val="1D1D1F"/></w:rPr><w:t xml:space="preserve">• ${escapeXml(trimmed.drop(2))}</w:t></w:r></w:p>""")
+                        }
+                        else -> {
+                            append("""<w:p><w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/><w:color w:val="1D1D1F"/></w:rPr><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>""")
+                        }
+                    }
+                }
+            }
+            append("""<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>""")
+        }
+
+        val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>$bodyXml</w:body>
+</w:document>"""
+
+        ZipOutputStream(outputStream).use { zos ->
+            fun put(entryName: String, xml: String) {
+                zos.putNextEntry(ZipEntry(entryName))
+                zos.write(xml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            put("[Content_Types].xml", contentTypes)
+            put("_rels/.rels", rels)
+            put("word/document.xml", documentXml)
+            zos.finish()
+        }
+        outputStream.flush()
+    }
 
     fun toStyledHtmlString(raw: String, title: String): String {
         val bodyHtml = buildString {

@@ -8,7 +8,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -65,7 +68,7 @@ object PdfEngine {
                     } finally {
                         bmp.recycle()
                     }
-                    return false to 1 // single image
+                    return false to 1
                 }
 
                 ZipOutputStream(outputStream).use { zos ->
@@ -81,17 +84,13 @@ object PdfEngine {
                     }
                     zos.finish()
                 }
-                return true to count // zip of images
+                return true to count
             }
         }
     }
 
     /** Re-renders every page of a PDF in crisp grayscale. */
-    fun toGrayscalePdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun toGrayscalePdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         val grayPaint = Paint().apply {
@@ -121,9 +120,7 @@ object PdfEngine {
                             gc.drawBitmap(colorBmp, 0f, 0f, grayPaint)
                             val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
                             val outPage = outPdf.startPage(info)
-                            val scaled = Bitmap.createScaledBitmap(grayBmp, origW, origH, true)
-                            outPage.canvas.drawBitmap(scaled, 0f, 0f, null)
-                            if (scaled !== grayBmp) scaled.recycle()
+                            outPage.canvas.drawBitmap(grayBmp, null, Rect(0, 0, origW, origH), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             colorBmp.recycle()
@@ -140,49 +137,275 @@ object PdfEngine {
     }
 
     /** Renders plain UTF-8 text/markdown files into a clean multi-page PDF. */
-    fun textToPdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun textToPdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val text = context.contentResolver.openInputStream(inputUri)?.bufferedReader()?.use { it.readText() }
             ?: throw IllegalStateException("Could not read text document.")
+        writeTextToPdf(text = text, title = "", outputStream = outputStream)
+    }
+
+    /** Renders OCR or plain text into a clean multi-page A4 PDF with real selectable text. */
+    fun writeTextToPdf(text: String, title: String, outputStream: OutputStream) {
         val pageW = 595 // A4 points
         val pageH = 842
         val margin = 48f
         val contentW = (pageW - margin * 2).toInt()
         val contentH = (pageH - margin * 2).toInt()
+        val fullText = buildString {
+            if (title.isNotBlank()) {
+                append(title.substringBeforeLast('.').trim())
+                append("\n\n")
+            }
+            append(text.ifEmpty { " " })
+        }
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1D1D1F")
             textSize = 11.5f
         }
-        val layout = StaticLayout.Builder.obtain(text.ifEmpty { " " }, 0, text.length.coerceAtLeast(1), paint, contentW)
+        val layout = StaticLayout.Builder.obtain(fullText, 0, fullText.length, paint, contentW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(2f, 1.25f)
+            .setLineSpacing(2f, 1.28f)
             .build()
 
         val pdf = PdfDocument()
+        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#7A7770")
+            textSize = 9.0f
+            textAlign = Paint.Align.CENTER
+        }
+        val pageRanges = mutableListOf<Pair<Int, Int>>()
+        var scanIdx = 0
+        while (scanIdx < layout.lineCount) {
+            val topOffset = layout.getLineTop(scanIdx)
+            var endLine = scanIdx
+            while (endLine < layout.lineCount && (layout.getLineBottom(endLine) - topOffset) <= (contentH - 22)) {
+                endLine++
+            }
+            if (endLine == scanIdx) endLine++
+            pageRanges += scanIdx to endLine
+            scanIdx = endLine
+        }
+        val totalPages = pageRanges.size.coerceAtLeast(1)
         try {
-            var lineIdx = 0
-            var pageNum = 1
-            while (lineIdx < layout.lineCount) {
-                val info = PdfDocument.PageInfo.Builder(pageW, pageH, pageNum++).create()
+            pageRanges.forEachIndexed { pIdx, (startLine, endLine) ->
+                val info = PdfDocument.PageInfo.Builder(pageW, pageH, pIdx + 1).create()
                 val page = pdf.startPage(info)
                 val canvas = page.canvas
                 canvas.drawColor(Color.WHITE)
-                val topOffset = layout.getLineTop(lineIdx)
-                var endLine = lineIdx
-                while (endLine < layout.lineCount && (layout.getLineBottom(endLine) - topOffset) <= contentH) {
-                    endLine++
-                }
-                if (endLine == lineIdx) endLine++
+                val topOffset = layout.getLineTop(startLine)
                 canvas.save()
                 canvas.translate(margin, margin - topOffset)
                 canvas.clipRect(0f, topOffset.toFloat(), contentW.toFloat(), layout.getLineBottom(endLine - 1).toFloat())
                 layout.draw(canvas)
                 canvas.restore()
+                if (totalPages > 1) {
+                    canvas.drawText("Page ${pIdx + 1} of $totalPages", pageW / 2f, pageH - 22f, footerPaint)
+                }
                 pdf.finishPage(page)
-                lineIdx = endLine
+            }
+            pdf.writeTo(outputStream)
+            outputStream.flush()
+        } finally {
+            pdf.close()
+        }
+    }
+
+    /** Combines multiple PDF files cleanly in order into one PDF. */
+    fun mergePdfs(context: Context, uris: List<Uri>, outputStream: OutputStream) {
+        if (uris.isEmpty()) throw IllegalArgumentException("Select at least one PDF to merge.")
+        val outPdf = PdfDocument()
+        var outPageNum = 1
+        try {
+            for (uri in uris) {
+                val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw IllegalStateException("Could not open a selected PDF.")
+                pfd.use {
+                    PdfRenderer(it).use { renderer ->
+                        for (i in 0 until renderer.pageCount) {
+                            val page = renderer.openPage(i)
+                            val origW = page.width
+                            val origH = page.height
+                            val scale = 1.6f
+                            val w = (origW * scale).toInt().coerceIn(1, 2000)
+                            val h = (origH * scale).toInt().coerceIn(1, 2800)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            try {
+                                Canvas(bmp).drawColor(Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                page.close()
+                                val info = PdfDocument.PageInfo.Builder(origW, origH, outPageNum++).create()
+                                val outPage = outPdf.startPage(info)
+                                outPage.canvas.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
+                                outPdf.finishPage(outPage)
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                    }
+                }
+            }
+            if (outPageNum == 1) throw IllegalStateException("No readable pages found in selected PDFs.")
+            outPdf.writeTo(outputStream)
+            outputStream.flush()
+        } finally {
+            outPdf.close()
+        }
+    }
+
+    /** Stamps a handwritten signature on [targetPageIndex] and/or a diagonal watermark across all pages. */
+    fun signAndWatermarkPdf(
+        context: Context,
+        inputUri: Uri,
+        targetPageIndex: Int,
+        signatureBitmap: Bitmap?,
+        normX: Float = 0.56f,
+        normY: Float = 0.78f,
+        normW: Float = 0.34f,
+        watermarkText: String = "",
+        outputStream: OutputStream,
+    ) {
+        val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
+            ?: throw IllegalStateException("Could not open PDF.")
+        val cleanMark = watermarkText.trim()
+        pfd.use {
+            PdfRenderer(it).use { renderer ->
+                val count = renderer.pageCount
+                if (count <= 0) throw IllegalStateException("PDF has 0 pages.")
+                val clampedPage = targetPageIndex.coerceIn(0, count - 1)
+                val outPdf = PdfDocument()
+                try {
+                    for (i in 0 until count) {
+                        val page = renderer.openPage(i)
+                        val origW = page.width
+                        val origH = page.height
+                        val scale = 1.6f
+                        val w = (origW * scale).toInt().coerceIn(1, 2000)
+                        val h = (origH * scale).toInt().coerceIn(1, 2800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
+                            val outPage = outPdf.startPage(info)
+                            val c = outPage.canvas
+                            c.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
+
+                            if (cleanMark.isNotEmpty()) {
+                                val wp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = Color.argb(46, 51, 49, 46)
+                                    textSize = (minOf(origW, origH) * 0.085f).coerceIn(24f, 64f)
+                                    textAlign = Paint.Align.CENTER
+                                    isFakeBoldText = true
+                                }
+                                c.save()
+                                c.translate(origW * 0.5f, origH * 0.5f)
+                                c.rotate(-34f)
+                                c.drawText(cleanMark, 0f, wp.textSize * 0.35f, wp)
+                                c.restore()
+                            }
+
+                            if (signatureBitmap != null && i == clampedPage) {
+                                val sigW = (origW * normW).coerceIn(48f, origW * 0.9f)
+                                val aspect = signatureBitmap.height.toFloat() / signatureBitmap.width.coerceAtLeast(1)
+                                val sigH = (sigW * aspect).coerceAtLeast(24f)
+                                val left = (origW * normX).coerceIn(0f, (origW - sigW).coerceAtLeast(0f))
+                                val top = (origH * normY).coerceIn(0f, (origH - sigH).coerceAtLeast(0f))
+                                val dst = RectF(left, top, left + sigW, top + sigH)
+                                c.drawBitmap(signatureBitmap, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+                            }
+                            outPdf.finishPage(outPage)
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                    outPdf.writeTo(outputStream)
+                    outputStream.flush()
+                } finally {
+                    outPdf.close()
+                }
+            }
+        }
+    }
+
+    /** Places Front & Back ID card scans cleanly centered on a single printable A4 PDF page. */
+    fun createIdCardPdf(
+        frontBitmap: Bitmap,
+        backBitmap: Bitmap?,
+        outputStream: OutputStream,
+    ) {
+        val pageW = 595 // A4 points
+        val pageH = 842
+        val pdf = PdfDocument()
+        try {
+            val info = PdfDocument.PageInfo.Builder(pageW, pageH, 1).create()
+            val page = pdf.startPage(info)
+            val c = page.canvas
+            c.drawColor(Color.WHITE)
+
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#C8C8C8")
+                style = Paint.Style.STROKE
+                strokeWidth = 1.2f
+            }
+            val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#7A7770")
+                textSize = 10f
+                textAlign = Paint.Align.CENTER
+            }
+
+            fun drawCard(bmp: Bitmap, centerY: Float, label: String) {
+                val maxW = 360f
+                val maxH = 250f
+                val scale = minOf(maxW / bmp.width.coerceAtLeast(1), maxH / bmp.height.coerceAtLeast(1))
+                val dw = bmp.width * scale
+                val dh = bmp.height * scale
+                val left = (pageW - dw) / 2f
+                val top = centerY - dh / 2f
+                val dst = RectF(left, top, left + dw, top + dh)
+                c.drawBitmap(bmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+                c.drawRect(dst, borderPaint)
+                c.drawText(label, pageW / 2f, dst.bottom + 16f, labelPaint)
+            }
+
+            if (backBitmap == null) {
+                drawCard(frontBitmap, pageH * 0.48f, "ID Card — Front")
+            } else {
+                drawCard(frontBitmap, pageH * 0.30f, "ID Card — Front")
+                drawCard(backBitmap, pageH * 0.68f, "ID Card — Back")
+            }
+            pdf.finishPage(page)
+            pdf.writeTo(outputStream)
+            outputStream.flush()
+        } finally {
+            pdf.close()
+        }
+    }
+
+    /** Packs scanned page bitmaps into a crisp A4-fitted PDF. */
+    fun imagesToEnhancedPdf(bitmaps: List<Bitmap>, outputStream: OutputStream) {
+        if (bitmaps.isEmpty()) throw IllegalArgumentException("Capture or pick at least one page.")
+        val pdf = PdfDocument()
+        val pageW = 595
+        val pageH = 842
+        try {
+            bitmaps.forEachIndexed { idx, bmp ->
+                val isLandscape = bmp.width > bmp.height
+                val w = if (isLandscape) pageH else pageW
+                val h = if (isLandscape) pageW else pageH
+                val info = PdfDocument.PageInfo.Builder(w, h, idx + 1).create()
+                val page = pdf.startPage(info)
+                val c = page.canvas
+                c.drawColor(Color.WHITE)
+                val pad = 20f
+                val availW = w - pad * 2
+                val availH = h - pad * 2
+                val scale = minOf(availW / bmp.width.coerceAtLeast(1), availH / bmp.height.coerceAtLeast(1))
+                val drawW = bmp.width * scale
+                val drawH = bmp.height * scale
+                val left = (w - drawW) / 2f
+                val top = (h - drawH) / 2f
+                c.drawBitmap(bmp, null, RectF(left, top, left + drawW, top + drawH), Paint(Paint.FILTER_BITMAP_FLAG))
+                pdf.finishPage(page)
             }
             pdf.writeTo(outputStream)
             outputStream.flush()
@@ -192,11 +415,7 @@ object PdfEngine {
     }
 
     /** Re-renders PDF pages as compact JPEGs inside a smaller PDF for portal/chat uploads. */
-    fun compressPdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun compressPdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         pfd.use {
@@ -224,8 +443,7 @@ object PdfEngine {
                             jpegBmp = android.graphics.BitmapFactory.decodeByteArray(compressed, 0, compressed.size) ?: bmp
                             val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
                             val outPage = outPdf.startPage(info)
-                            val dst = android.graphics.Rect(0, 0, origW, origH)
-                            outPage.canvas.drawBitmap(jpegBmp, null, dst, null)
+                            outPage.canvas.drawBitmap(jpegBmp, null, Rect(0, 0, origW, origH), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             if (jpegBmp !== null && jpegBmp !== bmp) jpegBmp.recycle()
@@ -242,14 +460,10 @@ object PdfEngine {
     }
 
     /** Rotates every page of a PDF 90° clockwise into a new PDF. */
-    fun rotate90Pdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun rotate90Pdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
-        val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+        val matrix = Matrix().apply { postRotate(90f) }
         pfd.use {
             PdfRenderer(it).use { renderer ->
                 val count = renderer.pageCount
@@ -272,8 +486,7 @@ object PdfEngine {
                             rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
                             val info = PdfDocument.PageInfo.Builder(origH, origW, i + 1).create()
                             val outPage = outPdf.startPage(info)
-                            val dst = android.graphics.Rect(0, 0, origH, origW)
-                            outPage.canvas.drawBitmap(rotated, null, dst, null)
+                            outPage.canvas.drawBitmap(rotated, null, Rect(0, 0, origH, origW), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             if (rotated !== null && rotated !== bmp) rotated.recycle()
@@ -291,12 +504,7 @@ object PdfEngine {
 
     /** Renders PDF pages to WebP (single image or ZIP for multi-page PDFs). */
     @Suppress("DEPRECATION")
-    fun renderPagesWebp(
-        context: Context,
-        inputUri: Uri,
-        stem: String,
-        outputStream: OutputStream,
-    ): Pair<Boolean, Int> {
+    fun renderPagesWebp(context: Context, inputUri: Uri, stem: String, outputStream: OutputStream): Pair<Boolean, Int> {
         val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             Bitmap.CompressFormat.WEBP_LOSSY
         } else {
@@ -351,11 +559,7 @@ object PdfEngine {
     }
 
     /** Stitches up to 8 PDF pages vertically into a single scrollable PNG image. */
-    fun renderLongPng(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun renderLongPng(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         pfd.use {
@@ -400,11 +604,7 @@ object PdfEngine {
     }
 
     /** Creates a dark-mode inverted PDF (white-on-dark pages for comfortable night reading). */
-    fun toInvertedPdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun toInvertedPdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         val invertMatrix = ColorMatrix(
@@ -442,7 +642,7 @@ object PdfEngine {
                             dc.drawBitmap(colorBmp, 0f, 0f, invertPaint)
                             val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
                             val outPage = outPdf.startPage(info)
-                            outPage.canvas.drawBitmap(darkBmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            outPage.canvas.drawBitmap(darkBmp, null, Rect(0, 0, origW, origH), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             colorBmp.recycle()
@@ -459,11 +659,7 @@ object PdfEngine {
     }
 
     /** Extracts page 1 cleanly into a standalone single-page PDF. */
-    fun extractFirstPagePdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun extractFirstPagePdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         pfd.use {
@@ -483,7 +679,7 @@ object PdfEngine {
                     page.close()
                     val info = PdfDocument.PageInfo.Builder(origW, origH, 1).create()
                     val outPage = outPdf.startPage(info)
-                    outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                    outPage.canvas.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
                     outPdf.finishPage(outPage)
                     outPdf.writeTo(outputStream)
                     outputStream.flush()
@@ -496,11 +692,7 @@ object PdfEngine {
     }
 
     /** Reverses page order of a PDF (last page becomes page 1). */
-    fun reversePdf(
-        context: Context,
-        inputUri: Uri,
-        outputStream: OutputStream,
-    ) {
+    fun reversePdf(context: Context, inputUri: Uri, outputStream: OutputStream) {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         pfd.use {
@@ -524,7 +716,7 @@ object PdfEngine {
                             page.close()
                             val info = PdfDocument.PageInfo.Builder(origW, origH, outIdx++).create()
                             val outPage = outPdf.startPage(info)
-                            outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            outPage.canvas.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             bmp.recycle()
@@ -577,7 +769,7 @@ object PdfEngine {
         }
     }
 
-    /** Renders compact thumbnails for the interactive PDF page manager (up to 40 pages). */
+    /** Renders compact thumbnails for the interactive PDF page manager & signature preview (up to 40 pages). */
     fun renderThumbnails(context: Context, inputUri: Uri, maxPages: Int = 40): Pair<Int, List<Bitmap>> {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
@@ -588,8 +780,8 @@ object PdfEngine {
                 val thumbs = ArrayList<Bitmap>(take)
                 for (i in 0 until take) {
                     val page = renderer.openPage(i)
-                    val targetW = 240
-                    val targetH = ((targetW.toFloat() / page.width.coerceAtLeast(1)) * page.height).toInt().coerceIn(80, 380)
+                    val targetW = 360
+                    val targetH = ((targetW.toFloat() / page.width.coerceAtLeast(1)) * page.height).toInt().coerceIn(100, 560)
                     val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                     Canvas(bmp).drawColor(Color.WHITE)
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -601,7 +793,7 @@ object PdfEngine {
         }
     }
 
-    /** Writes a new PDF containing only [pageIndices] in the exact requested order (reorder/delete/extract). */
+    /** Writes a new PDF containing only [pageIndices] in the exact requested order. */
     fun writeSelectedPagesPdf(
         context: Context,
         inputUri: Uri,
@@ -632,7 +824,7 @@ object PdfEngine {
                             page.close()
                             val info = PdfDocument.PageInfo.Builder(origW, origH, idx + 1).create()
                             val outPage = outPdf.startPage(info)
-                            outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            outPage.canvas.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
                             outPdf.finishPage(outPage)
                         } finally {
                             bmp.recycle()
@@ -676,7 +868,7 @@ object PdfEngine {
                             page.close()
                             val info = PdfDocument.PageInfo.Builder(origW, origH, 1).create()
                             val outPage = singlePdf.startPage(info)
-                            outPage.canvas.drawBitmap(bmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                            outPage.canvas.drawBitmap(bmp, null, Rect(0, 0, origW, origH), null)
                             singlePdf.finishPage(outPage)
                             zos.putNextEntry(ZipEntry("${stem}_page_${i + 1}.pdf"))
                             singlePdf.writeTo(zos)
@@ -703,12 +895,17 @@ object PdfEngine {
         val pfd = context.contentResolver.openFileDescriptor(inputUri, "r")
             ?: throw IllegalStateException("Could not open PDF.")
         val profiles = listOf(
-            1.4f to 75,
+            1.6f to 84,
+            1.45f to 76,
+            1.3f to 68,
             1.2f to 60,
-            1.0f to 48,
-            0.85f to 36,
+            1.1f to 54,
+            1.0f to 46,
+            0.9f to 38,
+            0.8f to 32,
             0.7f to 26,
-            0.55f to 20,
+            0.6f to 22,
+            0.5f to 16,
         )
         pfd.use {
             PdfRenderer(it).use { renderer ->
@@ -737,7 +934,7 @@ object PdfEngine {
                                 jpegBmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size) ?: bmp
                                 val info = PdfDocument.PageInfo.Builder(origW, origH, i + 1).create()
                                 val outPage = outPdf.startPage(info)
-                                outPage.canvas.drawBitmap(jpegBmp, null, android.graphics.Rect(0, 0, origW, origH), null)
+                                outPage.canvas.drawBitmap(jpegBmp, null, Rect(0, 0, origW, origH), null)
                                 outPdf.finishPage(outPage)
                             } finally {
                                 if (jpegBmp !== null && jpegBmp !== bmp) jpegBmp.recycle()

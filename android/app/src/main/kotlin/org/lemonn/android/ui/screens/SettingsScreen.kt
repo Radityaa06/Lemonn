@@ -57,20 +57,25 @@ import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.ui.components.BottomPillNav
 import org.lemonn.android.ui.components.TourTarget
 import org.lemonn.android.ui.components.tourAnchor
+import org.lemonn.android.ui.theme.AppLanguage
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.LocalLemonnStrings
 
 @Composable
 fun SettingsScreen(
     settings: LemonnSettings,
-    versionLabel: String = "v1.0.3",
+    versionLabel: String,
     updateStatus: String,
     allFilesAllowed: Boolean = true,
     presetsCount: Int = 0,
     onManagePresets: () -> Unit = {},
+    onPickLanguage: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
+    onOpenDuplicates: () -> Unit = {},
     onUpdateClick: () -> Unit,
     onPickOutputFolder: () -> Unit,
     onManageFileAccess: () -> Unit = {},
@@ -86,6 +91,8 @@ fun SettingsScreen(
     onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
 ) {
+    val strings = LocalLemonnStrings.current
+    val currentLang = AppLanguage.fromCode(settings.languageCode)
     var visibleGroups by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         for (i in 1..5) {
@@ -108,7 +115,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Settings",
+                text = strings.settings,
                 style = MaterialTheme.typography.headlineLarge,
                 color = LemonInk,
             )
@@ -135,9 +142,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. Files & Storage
-            SettingsSection(title = "FILES & STORAGE", visible = visibleGroups >= 1) {
+            SettingsSection(title = strings.filesAndStorage, visible = visibleGroups >= 1) {
                 SettingsValueRow(
-                    title = "Save to",
+                    title = strings.savedTo,
                     subtitle = "Default output folder",
                     value = settings.outputFolderLabel,
                     showChevron = true,
@@ -153,31 +160,55 @@ fun SettingsScreen(
                 )
                 SectionDivider()
                 SettingsToggleRow(
-                    title = "Replace original",
+                    title = strings.replaceOriginal,
                     subtitle = "Delete source file after verified save",
                     checked = settings.replaceOriginal,
                     onToggle = onToggleReplaceOriginal,
                 )
+                SectionDivider()
+                SettingsValueRow(
+                    title = strings.privateVault,
+                    subtitle = "AES-256 PIN-locked folder hidden from Gallery",
+                    value = strings.openLabel,
+                    showChevron = true,
+                    onClick = onOpenVault,
+                )
+                SectionDivider()
+                SettingsValueRow(
+                    title = strings.duplicateFinder,
+                    subtitle = "Scan folders via SHA-256 to free space",
+                    value = strings.scanLabel,
+                    showChevron = true,
+                    onClick = onOpenDuplicates,
+                )
             }
 
             // 2. Preferences
-            SettingsSection(title = "PREFERENCES", visible = visibleGroups >= 2) {
+            SettingsSection(title = strings.preferences, visible = visibleGroups >= 2) {
+                SettingsValueRow(
+                    title = strings.language,
+                    subtitle = strings.languageSubtitle,
+                    value = currentLang.nativeLabel,
+                    showChevron = true,
+                    onClick = onPickLanguage,
+                )
+                SectionDivider()
                 SettingsToggleRow(
-                    title = "Keep history",
+                    title = strings.keepHistory,
                     subtitle = "Save converted file list locally",
                     checked = settings.keepHistory,
                     onToggle = onToggleKeepHistory,
                 )
                 SectionDivider()
                 SettingsToggleRow(
-                    title = "Sound effects",
+                    title = strings.soundEffects,
                     subtitle = "Action audio cues & haptics",
                     checked = settings.soundEffectsEnabled,
                     onToggle = onToggleSoundEffects,
                 )
                 SectionDivider()
                 SettingsValueRow(
-                    title = "Saved presets",
+                    title = strings.savedPresets,
                     subtitle = "Quick actions shown first in Share menu",
                     value = if (presetsCount == 0) "None" else "$presetsCount saved",
                     showChevron = true,
@@ -186,7 +217,7 @@ fun SettingsScreen(
             }
 
             // 3. Notifications
-            SettingsSection(title = "NOTIFICATIONS", visible = visibleGroups >= 3) {
+            SettingsSection(title = strings.notifications, visible = visibleGroups >= 3) {
                 SettingsValueRow(
                     title = "Notification settings",
                     subtitle = "System alerts & channels",
@@ -198,24 +229,24 @@ fun SettingsScreen(
                 SettingsValueRow(
                     title = "Notifications",
                     subtitle = "Dismiss active Lemonn alerts",
-                    value = "Clear all",
+                    value = strings.clearAll,
                     showChevron = false,
                     onClick = onClearNotifications,
                 )
             }
 
             // 4. Help & Updates
-            SettingsSection(title = "HELP & UPDATES", visible = visibleGroups >= 4) {
+            SettingsSection(title = strings.helpAndUpdates, visible = visibleGroups >= 4) {
                 SettingsValueRow(
-                    title = "Format & tool guide",
+                    title = strings.formatGuide,
                     subtitle = "Notes on PNG, PDF, ZIP, WAV, OCR",
-                    value = "Open",
+                    value = strings.openLabel,
                     showChevron = true,
                     onClick = onOpenGuide,
                 )
                 SectionDivider()
                 SettingsValueRow(
-                    title = "Updates",
+                    title = strings.updates,
                     subtitle = "Check GitHub Releases for new APKs",
                     value = updateStatus,
                     showChevron = true,
@@ -223,7 +254,7 @@ fun SettingsScreen(
                 )
                 SectionDivider()
                 SettingsValueRow(
-                    title = "App tour",
+                    title = strings.appTour,
                     subtitle = "Replay the 6-step spotlight guide",
                     value = "Replay",
                     showChevron = true,
@@ -231,7 +262,7 @@ fun SettingsScreen(
                 )
                 SectionDivider()
                 SettingsValueRow(
-                    title = "Diagnostics",
+                    title = strings.diagnostics,
                     subtitle = "Copy version & device summary",
                     value = "Copy",
                     showChevron = false,
@@ -240,9 +271,9 @@ fun SettingsScreen(
             }
 
             // 5. About
-            SettingsSection(title = "ABOUT", visible = visibleGroups >= 5) {
+            SettingsSection(title = strings.about, visible = visibleGroups >= 5) {
                 SettingsStatusRow(
-                    title = "Privacy",
+                    title = strings.privacy,
                     subtitle = "All conversions stay offline on this phone",
                     badge = "Local",
                     positive = true,
@@ -250,7 +281,7 @@ fun SettingsScreen(
                 )
                 SectionDivider()
                 SettingsValueRow(
-                    title = "About & intro",
+                    title = strings.aboutAndIntro,
                     subtitle = "Developed by Jyothi Raditya C",
                     value = "View",
                     showChevron = true,

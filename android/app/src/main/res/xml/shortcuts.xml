@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_qr_make"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_qr_make">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.lemonn.android"
+            android:targetClass="org.lemonn.android.MainActivity">
+            <extra android:name="lemonn_shortcut" android:value="qr_make" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_doc_scan"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_doc_scan">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.lemonn.android"
+            android:targetClass="org.lemonn.android.MainActivity">
+            <extra android:name="lemonn_shortcut" android:value="doc_scan" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_compress"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_compress">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.lemonn.android"
+            android:targetClass="org.lemonn.android.MainActivity">
+            <extra android:name="lemonn_shortcut" android:value="compress" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_search"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.lemonn.android"
+            android:targetClass="org.lemonn.android.MainActivity">
+            <extra android:name="lemonn_shortcut" android:value="search" />
+        </intent>
+    </shortcut>
+</shortcuts>

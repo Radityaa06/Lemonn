@@ -35,6 +35,7 @@ enum class SliceAction {
     TO_WEBP_LOSSLESS,
     TO_BMP,
     TO_PDF,
+    VIDEO_TO_GIF,
     TO_ZIP,
     TO_GZIP,
     GUNZIP,
@@ -63,11 +64,19 @@ enum class SliceAction {
     // Tools (clean, enhance, edit, scan, shrink, inspect, audit)
     STRIP_METADATA,
     IMAGE_REMOVE_BG,
+    IMAGE_EDIT,
     READ_QR,
+    QR_GENERATE,
     OCR_TEXT,
+    OCR_TO_PDF,
+    OCR_TO_DOCX,
+    PDF_TO_DOCX,
+    ID_CARD_PDF,
+    DOC_SCAN,
     IMAGE_GRAYSCALE,
     IMAGE_ROTATE_90,
     IMAGE_COMPRESS_200KB,
+    VIDEO_COMPRESS_MB,
     VIDEO_MUTE,
     VIDEO_SNAPSHOT,
     VIDEO_TRIM_CUSTOM,
@@ -75,6 +84,9 @@ enum class SliceAction {
     VIDEO_TRIM_30S,
     VIDEO_ROTATE_90,
     VIDEO_GRAYSCALE,
+    VIDEO_SPEED_2X,
+    AUDIO_STUDIO,
+    AUDIO_TRIM_CUSTOM,
     AUDIO_TRIM_15S,
     AUDIO_TRIM_30S,
     AUDIO_TRIM_60S,
@@ -83,6 +95,9 @@ enum class SliceAction {
     PDF_ROTATE_90,
     PDF_INVERT,
     PDF_MANAGE_PAGES,
+    PDF_MERGE,
+    PDF_WATERMARK,
+    PDF_ESIGN,
     PDF_FIRST_PAGE,
     PDF_REVERSE,
     PDF_OCR_TEXT,
@@ -92,9 +107,18 @@ enum class SliceAction {
     DOC_SORT_LINES,
     DOC_DEDUP_LINES,
     DOC_UPPERCASE,
+    JSON_PRETTY,
+    JSON_MINIFY,
+    JSON_TO_CSV,
+    CSV_TO_JSON,
+    JSON_TO_YAML,
+    VAULT,
+    FIND_DUPLICATES,
     ZIP_EXTRACT,
     ZIP_LIST,
     ZIP_AUDIT,
+    ZIP_ENCRYPT,
+    ZIP_DECRYPT,
     TAR_LIST,
 
     // Actions
@@ -152,6 +176,7 @@ data class ResultInfo(
     val textPayload: String? = null,
     val textPayloadLabel: String? = null,
     val errorMessage: String? = null,
+    val inputSizeBytes: Long? = null,
 ) {
     val formattedSize: String
         get() = formatFileSize(outputSizeBytes)
@@ -205,6 +230,7 @@ data class LemonnSettings(
     val replaceOriginal: Boolean = false,
     val keepHistory: Boolean = true,
     val soundEffectsEnabled: Boolean = true,
+    val languageCode: String = "en",
 )
 
 fun formatFileSize(bytes: Long): String {
@@ -266,7 +292,7 @@ object SliceCatalog {
                     SliceSpec("vid_mp4", "MP4", "Standard MP4", true, SliceAction.TO_MP4),
                     SliceSpec("vid_1080p", "1080p", "Full HD 1080p MP4", true, SliceAction.TO_MP4_1080P),
                     SliceSpec("vid_720p", "720p", "HD 720p MP4", true, SliceAction.TO_MP4_720P),
-                    SliceSpec("vid_480p", "480p", "Compact 480p MP4", true, SliceAction.TO_MP4_480P),
+                    SliceSpec("vid_gif", "To GIF", "Animated looping GIF", true, SliceAction.VIDEO_TO_GIF),
                     SliceSpec("vid_m4a", "To M4A", "Extract audio (M4A)", true, SliceAction.TO_M4A),
                     SliceSpec("vid_wav", "To WAV", "Extract audio (WAV)", true, SliceAction.TO_WAV),
                 )
@@ -314,33 +340,33 @@ object SliceCatalog {
 
             CircleMode.TOOLS -> when {
                 subfolder == SliceSubfolder.IMAGES || cat == FileCategory.IMAGE -> listOf(
-                    SliceSpec("tool_strip", "Strip", "Strip EXIF metadata", true, SliceAction.STRIP_METADATA),
+                    SliceSpec("tool_edit", "Edit", "Resize, crop, passport, mark", true, SliceAction.IMAGE_EDIT),
                     SliceSpec("tool_nobg", "No BG", "Remove background (PNG)", true, SliceAction.IMAGE_REMOVE_BG),
-                    SliceSpec("tool_ocr", "OCR", "Recognize text", true, SliceAction.OCR_TEXT),
-                    SliceSpec("tool_qr", "QR", "Read QR code", true, SliceAction.READ_QR),
-                    SliceSpec("tool_rot", "Rotate", "Rotate 90° clockwise", true, SliceAction.IMAGE_ROTATE_90),
+                    SliceSpec("tool_ocr", "OCR", "Scan text → PDF / DOCX", true, SliceAction.OCR_TEXT),
+                    SliceSpec("tool_strip", "Strip", "Strip EXIF metadata", true, SliceAction.STRIP_METADATA),
+                    SliceSpec("tool_qr", "QR", "Scan QR code", true, SliceAction.READ_QR),
                     SliceSpec("tool_cmp", "≤Size", "Compress to target KB/MB", true, SliceAction.IMAGE_COMPRESS_200KB),
                 )
                 subfolder == SliceSubfolder.VIDEO || cat == FileCategory.VIDEO -> listOf(
-                    SliceSpec("tool_trim", "Trim", "Trim start/end & convert", true, SliceAction.VIDEO_TRIM_CUSTOM),
+                    SliceSpec("tool_trim", "Trim", "Exact timeline & presets", true, SliceAction.VIDEO_TRIM_CUSTOM),
+                    SliceSpec("tool_speed", "2× Speed", "Fast-forward 2× MP4", true, SliceAction.VIDEO_SPEED_2X),
                     SliceSpec("tool_mute", "Mute", "Remove video audio", true, SliceAction.VIDEO_MUTE),
                     SliceSpec("tool_snap", "Snap", "Extract frame PNG", true, SliceAction.VIDEO_SNAPSHOT),
-                    SliceSpec("tool_trim15", "Trim 15s", "First 15s clip", true, SliceAction.VIDEO_TRIM_15S),
                     SliceSpec("tool_vrot", "Rotate", "Rotate video 90°", true, SliceAction.VIDEO_ROTATE_90),
                     SliceSpec("tool_vgray", "B&W", "Grayscale video", true, SliceAction.VIDEO_GRAYSCALE),
                 )
                 subfolder == SliceSubfolder.PDF || cat == FileCategory.PDF -> listOf(
                     SliceSpec("tool_pdf_cmp", "≤Size", "Compress to target KB/MB", true, SliceAction.PDF_COMPRESS),
                     SliceSpec("tool_pdf_pg", "Pages", "Reorder, split, delete", true, SliceAction.PDF_MANAGE_PAGES),
-                    SliceSpec("tool_pdf_rot", "Rotate", "Rotate PDF 90°", true, SliceAction.PDF_ROTATE_90),
-                    SliceSpec("tool_pdf_inv", "Dark PDF", "Invert for night read", true, SliceAction.PDF_INVERT),
-                    SliceSpec("tool_pdf_rev", "Reverse", "Reverse page order", true, SliceAction.PDF_REVERSE),
-                    SliceSpec("tool_pdf_ocr", "OCR", "Read text from PDF", true, SliceAction.PDF_OCR_TEXT),
+                    SliceSpec("tool_pdf_sign", "E-Sign", "Sign & watermark PDF", true, SliceAction.PDF_ESIGN),
+                    SliceSpec("tool_pdf_mrg", "Merge", "Combine multiple PDFs", true, SliceAction.PDF_MERGE),
+                    SliceSpec("tool_pdf_scan", "Scan", "Camera → clean PDF", true, SliceAction.DOC_SCAN),
+                    SliceSpec("tool_pdf_ocr", "OCR", "Scan text → PDF / DOCX", true, SliceAction.PDF_OCR_TEXT),
                 )
                 subfolder == SliceSubfolder.AUDIO || cat == FileCategory.AUDIO -> listOf(
-                    SliceSpec("tool_aud_t15", "Trim 15s", "Short 15s clip", true, SliceAction.AUDIO_TRIM_15S),
-                    SliceSpec("tool_aud_t30", "Trim 30s", "Ringtone 30s clip", true, SliceAction.AUDIO_TRIM_30S),
-                    SliceSpec("tool_aud_t60", "Trim 60s", "First 60s clip", true, SliceAction.AUDIO_TRIM_60S),
+                    SliceSpec("tool_aud_trim", "Trim", "Exact timeline (15s/20s/Custom)", true, SliceAction.AUDIO_TRIM_CUSTOM),
+                    SliceSpec("tool_aud_t15", "15s Clip", "Short 15s clip", true, SliceAction.AUDIO_TRIM_15S),
+                    SliceSpec("tool_aud_t30", "30s Clip", "Ringtone 30s clip", true, SliceAction.AUDIO_TRIM_30S),
                     SliceSpec("tool_aud_rev", "Reverse", "Reverse audio (WAV)", true, SliceAction.AUDIO_REVERSE),
                     SliceSpec("tool_aud_info", "Info", "Inspect audio details", true, SliceAction.FILE_INFO),
                     SliceSpec("tool_aud_sha", "SHA-256", "Compute SHA-256", true, SliceAction.SHA256),
@@ -351,15 +377,15 @@ object SliceCatalog {
                     SliceSpec("tool_doc_clean", "Clean", "Trim extra spaces", true, SliceAction.DOC_CLEAN_SPACES),
                     SliceSpec("tool_doc_sort", "Sort A–Z", "Sort lines A to Z", true, SliceAction.DOC_SORT_LINES),
                     SliceSpec("tool_doc_dedup", "Dedup", "Remove duplicate lines", true, SliceAction.DOC_DEDUP_LINES),
-                    SliceSpec("tool_doc_upper", "UPPER", "Convert to uppercase", true, SliceAction.DOC_UPPERCASE),
+                    SliceSpec("tool_doc_qr", "QR Make", "Create PNG QR code", true, SliceAction.QR_GENERATE),
                 )
                 subfolder == SliceSubfolder.ARCHIVE || cat == FileCategory.ARCHIVE -> listOf(
+                    SliceSpec("tool_zip_enc", "Lock ZIP", "AES-256 password ZIP", true, SliceAction.ZIP_ENCRYPT),
+                    SliceSpec("tool_zip_dec", "Unlock", "Decrypt password ZIP", true, SliceAction.ZIP_DECRYPT),
                     SliceSpec("tool_zip_list", "List ZIP", "Inspect ZIP files", true, SliceAction.ZIP_LIST),
                     SliceSpec("tool_zip_aud", "Audit ZIP", "Safety & bomb scan", true, SliceAction.ZIP_AUDIT),
                     SliceSpec("tool_tar_list", "List TAR", "Inspect TAR files", true, SliceAction.TAR_LIST),
                     SliceSpec("tool_zip_sha", "SHA-256", "Compute SHA-256", true, SliceAction.SHA256),
-                    SliceSpec("tool_zip_info", "Info", "Inspect archive details", true, SliceAction.FILE_INFO),
-                    SliceSpec("tool_zip_share", "Share", "Share via Android", true, SliceAction.DIRECT_SHARE),
                 )
                 cat == null -> listOf(
                     SliceSpec("tfld_images", "Images", "Strip, QR, OCR, Gray", true, subfolder = SliceSubfolder.IMAGES),
@@ -398,6 +424,7 @@ object SliceCatalog {
         SliceAction.TO_PDF,
         SliceAction.STRIP_METADATA,
         SliceAction.IMAGE_REMOVE_BG,
+        SliceAction.IMAGE_EDIT,
         SliceAction.READ_QR,
         SliceAction.OCR_TEXT,
         SliceAction.IMAGE_GRAYSCALE,
@@ -410,6 +437,9 @@ object SliceCatalog {
         SliceAction.PDF_TO_GRAY_PDF,
         SliceAction.PDF_COMPRESS,
         SliceAction.PDF_MANAGE_PAGES,
+        SliceAction.PDF_MERGE,
+        SliceAction.PDF_WATERMARK,
+        SliceAction.PDF_ESIGN,
         SliceAction.PDF_ROTATE_90,
         SliceAction.PDF_INVERT,
         SliceAction.PDF_FIRST_PAGE,
@@ -419,18 +449,23 @@ object SliceCatalog {
         SliceAction.TO_MP4_480P,
         SliceAction.TO_MP4_720P,
         SliceAction.TO_MP4_1080P,
+        SliceAction.VIDEO_TO_GIF,
         SliceAction.VIDEO_MUTE,
         SliceAction.VIDEO_SNAPSHOT,
         SliceAction.VIDEO_TRIM_CUSTOM,
         SliceAction.VIDEO_TRIM_15S,
         SliceAction.VIDEO_TRIM_30S,
         SliceAction.VIDEO_ROTATE_90,
-        SliceAction.VIDEO_GRAYSCALE -> arrayOf("video/*")
+        SliceAction.VIDEO_GRAYSCALE,
+        SliceAction.VIDEO_COMPRESS_MB,
+        SliceAction.VIDEO_SPEED_2X -> arrayOf("video/*")
         SliceAction.TO_M4A,
         SliceAction.TO_WAV,
         SliceAction.TO_WAV_MONO,
         SliceAction.TO_AIFF,
         SliceAction.TO_PCM,
+        SliceAction.AUDIO_STUDIO,
+        SliceAction.AUDIO_TRIM_CUSTOM,
         SliceAction.AUDIO_TRIM_15S,
         SliceAction.AUDIO_TRIM_30S,
         SliceAction.AUDIO_TRIM_60S,
@@ -445,12 +480,103 @@ object SliceCatalog {
         SliceAction.DOC_CLEAN_SPACES,
         SliceAction.DOC_SORT_LINES,
         SliceAction.DOC_DEDUP_LINES,
-        SliceAction.DOC_UPPERCASE -> arrayOf("text/*")
+        SliceAction.DOC_UPPERCASE,
+        SliceAction.JSON_PRETTY,
+        SliceAction.JSON_MINIFY,
+        SliceAction.JSON_TO_CSV,
+        SliceAction.CSV_TO_JSON,
+        SliceAction.JSON_TO_YAML -> arrayOf("text/*", "application/json")
         SliceAction.ZIP_LIST,
         SliceAction.ZIP_AUDIT,
+        SliceAction.ZIP_DECRYPT,
         SliceAction.ZIP_EXTRACT -> arrayOf("application/zip", "application/x-zip-compressed")
         SliceAction.GUNZIP -> arrayOf("application/gzip", "application/x-gzip", "*/*")
         SliceAction.TAR_LIST -> arrayOf("application/x-tar", "*/*")
         else -> arrayOf("*/*")
     }
+}
+
+data class SearchableTool(
+    val title: String,
+    val subtitle: String,
+    val category: String,
+    val action: SliceAction,
+    val keywords: String = "",
+)
+
+object ToolSearchCatalog {
+    val all: List<SearchableTool> = listOf(
+        // Images
+        SearchableTool("Edit Photo", "Resize, crop, passport 35×45mm, watermark", "Image Tools", SliceAction.IMAGE_EDIT, "resize crop passport brightness contrast watermark"),
+        SearchableTool("Remove Background", "Upgraded offline cutout → transparent PNG", "Image Tools", SliceAction.IMAGE_REMOVE_BG, "no bg cutout transparent portrait"),
+        SearchableTool("Compress to Size", "Any KB or MB target for upload forms", "Image Tools", SliceAction.IMAGE_COMPRESS_200KB, "shrink 50kb 100kb 200kb 500kb 1mb"),
+        SearchableTool("Scan OCR → PDF / DOCX", "Extract written/printed text to PDF or Word", "Image Tools", SliceAction.OCR_TEXT, "ocr text handwritten document word pdf docx"),
+        SearchableTool("Scan QR Code", "Decode QR/barcode offline", "Image Tools", SliceAction.READ_QR, "barcode qr reader"),
+        SearchableTool("Strip EXIF Metadata", "Remove GPS & camera details", "Image Tools", SliceAction.STRIP_METADATA, "privacy exif gps clean"),
+        SearchableTool("Image → PNG / JPG / WebP / BMP", "PNG lossless", "Convert", SliceAction.TO_PNG, "png photo"),
+        SearchableTool("Image → JPG", "Compact JPEG photo", "Convert", SliceAction.TO_JPG, "jpg jpeg"),
+        SearchableTool("Image → WebP", "Modern compact image", "Convert", SliceAction.TO_WEBP, "webp"),
+        SearchableTool("Image → WebP HQ", "Lossless WebP", "Convert", SliceAction.TO_WEBP_LOSSLESS, "webp lossless"),
+        SearchableTool("Image → BMP", "Uncompressed 24-bit bitmap", "Convert", SliceAction.TO_BMP, "bmp bitmap"),
+        SearchableTool("Images → PDF", "Combine photos into PDF", "Convert", SliceAction.TO_PDF, "pdf combine photos"),
+        SearchableTool("Grayscale Photo", "Black & white PNG", "Image Tools", SliceAction.IMAGE_GRAYSCALE, "bw black white"),
+        SearchableTool("Rotate Image 90°", "Fix sideways photos", "Image Tools", SliceAction.IMAGE_ROTATE_90, "rotate turn"),
+        // PDF
+        SearchableTool("Camera Document Scanner", "Snap pages → auto-enhance → PDF", "PDF Tools", SliceAction.DOC_SCAN, "camera scan document receipt notes"),
+        SearchableTool("PDF Pages", "Reorder, split, delete & extract pages", "PDF Tools", SliceAction.PDF_MANAGE_PAGES, "split reorder delete extract"),
+        SearchableTool("Merge PDFs", "Combine multiple PDF files into one", "PDF Tools", SliceAction.PDF_MERGE, "merge join combine pdf"),
+        SearchableTool("E-Sign & Watermark PDF", "Draw signature or stamp text watermark", "PDF Tools", SliceAction.PDF_ESIGN, "sign signature watermark pdf"),
+        SearchableTool("Compress PDF to Size", "Shrink PDF under any KB/MB", "PDF Tools", SliceAction.PDF_COMPRESS, "shrink size kb mb pdf"),
+        SearchableTool("PDF OCR → PDF / DOCX", "Read scanned PDF pages to PDF or Word", "PDF Tools", SliceAction.PDF_OCR_TEXT, "ocr word docx pdf text"),
+        SearchableTool("PDF → PNG / JPG / WebP", "Render PDF pages as PNG", "Convert", SliceAction.PDF_TO_PNG, "pdf png image"),
+        SearchableTool("PDF → JPG", "Render PDF pages as JPG", "Convert", SliceAction.PDF_TO_JPG, "pdf jpg"),
+        SearchableTool("PDF → WebP", "Render PDF pages as WebP", "Convert", SliceAction.PDF_TO_WEBP, "pdf webp"),
+        SearchableTool("PDF → Long PNG", "Stitch pages vertically", "Convert", SliceAction.PDF_TO_LONG_PNG, "long scroll stitch"),
+        SearchableTool("B&W PDF", "Convert PDF to grayscale", "Convert", SliceAction.PDF_TO_GRAY_PDF, "grayscale print"),
+        SearchableTool("Dark Mode PDF", "Invert pages for night reading", "PDF Tools", SliceAction.PDF_INVERT, "dark invert night"),
+        SearchableTool("Rotate PDF 90°", "Fix sideways PDFs", "PDF Tools", SliceAction.PDF_ROTATE_90, "rotate"),
+        SearchableTool("Reverse PDF Pages", "Last page becomes page 1", "PDF Tools", SliceAction.PDF_REVERSE, "reverse"),
+        // Video & Audio
+        SearchableTool("Trim Video", "Exact timeline (15s, 20s, Custom) & convert", "Video Tools", SliceAction.VIDEO_TRIM_CUSTOM, "cut clip 15s 20s timeline trim"),
+        SearchableTool("Trim Audio", "Exact waveform timeline (15s, 20s, Custom)", "Audio Tools", SliceAction.AUDIO_TRIM_CUSTOM, "cut ringtone 15s 20s audio trim"),
+        SearchableTool("Video → Animated GIF", "Looping GIF clip", "Convert", SliceAction.VIDEO_TO_GIF, "gif animation meme"),
+        SearchableTool("Video 2× Speed", "Fast-forward MP4", "Video Tools", SliceAction.VIDEO_SPEED_2X, "speed timelapse fast"),
+        SearchableTool("Video → MP4 / 1080p / 720p / 480p", "Standard H.264 MP4", "Convert", SliceAction.TO_MP4, "mp4 video"),
+        SearchableTool("Video Mute", "Remove audio track", "Video Tools", SliceAction.VIDEO_MUTE, "mute silent"),
+        SearchableTool("Video Snapshot", "Capture PNG frame", "Video Tools", SliceAction.VIDEO_SNAPSHOT, "frame screenshot"),
+        SearchableTool("Video Rotate 90°", "Fix sideways video", "Video Tools", SliceAction.VIDEO_ROTATE_90, "rotate"),
+        SearchableTool("Video B&W", "Grayscale video", "Video Tools", SliceAction.VIDEO_GRAYSCALE, "bw grayscale"),
+        SearchableTool("Audio → M4A / WAV / AIFF / Mono / PCM", "AAC M4A", "Convert", SliceAction.TO_M4A, "m4a aac extract"),
+        SearchableTool("Audio → WAV", "Lossless PCM WAV", "Convert", SliceAction.TO_WAV, "wav lossless"),
+        SearchableTool("Audio → AIFF", "Studio lossless AIFF", "Convert", SliceAction.TO_AIFF, "aiff"),
+        SearchableTool("Audio → Mono WAV", "Compact voice WAV", "Convert", SliceAction.TO_WAV_MONO, "mono voice"),
+        SearchableTool("Reverse Audio", "Play backwards (WAV)", "Audio Tools", SliceAction.AUDIO_REVERSE, "reverse backwards"),
+        // QR, Docs & Archives
+        SearchableTool("QR Code Generator", "Create PNG QR for URL, Wi-Fi, UPI or text", "Tools", SliceAction.QR_GENERATE, "make generate create qr wifi upi"),
+        SearchableTool("Docs → PDF / TXT / HTML / MD / CSV", "Plain text to A4 PDF", "Convert", SliceAction.DOC_TO_PDF, "pdf text markdown"),
+        SearchableTool("Text Clean / Sort / Dedup / UPPER", "Trim extra blank lines", "Doc Tools", SliceAction.DOC_CLEAN_SPACES, "clean whitespace"),
+        SearchableTool("Word & Line Stats", "Count words, lines & reading time", "Doc Tools", SliceAction.DOC_STATS, "stats count"),
+        SearchableTool("Lock ZIP (AES-256)", "Password-protect files offline", "Archive Tools", SliceAction.ZIP_ENCRYPT, "password lock encrypt zip"),
+        SearchableTool("Unlock ZIP", "Decrypt password-protected ZIP", "Archive Tools", SliceAction.ZIP_DECRYPT, "unlock decrypt password zip"),
+        SearchableTool("ZIP / Unzip / GZIP / TAR", "Pack files into ZIP", "Convert", SliceAction.TO_ZIP, "zip compress archive"),
+        SearchableTool("Unzip Archive", "Safely extract ZIP", "Convert", SliceAction.ZIP_EXTRACT, "unzip extract"),
+        SearchableTool("Audit ZIP Security", "Check traversal & zip-bomb ratio", "Archive Tools", SliceAction.ZIP_AUDIT, "audit scan security"),
+        // Actions
+        SearchableTool("SHA-256 Fingerprint", "Verify file integrity", "Actions", SliceAction.SHA256, "hash checksum"),
+        SearchableTool("File Info", "Inspect size, dimensions & metadata", "Actions", SliceAction.FILE_INFO, "details metadata"),
+        SearchableTool("Copy Base64", "Encode small files ≤512KB", "Actions", SliceAction.COPY_BASE64, "base64"),
+        // Power Utilities
+        SearchableTool("ID Card Front + Back → A4 PDF", "Aadhaar, PAN or license printable PDF", "PDF Tools", SliceAction.ID_CARD_PDF, "id card aadhaar pan front back license pdf"),
+        SearchableTool("PDF → Editable Word (.docx)", "One-tap OCR PDF to Microsoft Word", "PDF Tools", SliceAction.PDF_TO_DOCX, "pdf word docx ocr editable"),
+        SearchableTool("Passport 4×6 Print Sheet", "6-up or 8-up 35×45mm grid sheet", "Image Tools", SliceAction.IMAGE_EDIT, "passport sheet 4x6 print grid 6up 8up"),
+        SearchableTool("Compress Video to Target MB", "Shrink video under 8/16/25/50 MB", "Video Tools", SliceAction.VIDEO_COMPRESS_MB, "video compress size mb whatsapp discord"),
+        SearchableTool("Audio Studio (Boost & Speed)", "100–300% volume boost, normalize, 0.75–2×", "Audio Tools", SliceAction.AUDIO_STUDIO, "audio volume boost normalize loud speed"),
+        SearchableTool("Private PIN Vault", "Offline locked folder hidden from Gallery", "Privacy", SliceAction.VAULT, "vault lock pin private secret hide"),
+        SearchableTool("Duplicate File Finder", "Scan folder by SHA-256 & free storage", "Cleanup", SliceAction.FIND_DUPLICATES, "duplicate cleaner storage space sha256"),
+        SearchableTool("JSON Pretty-Print & Validate", "Format & check JSON syntax offline", "Data Tools", SliceAction.JSON_PRETTY, "json format pretty validate"),
+        SearchableTool("JSON Minify", "Compact JSON whitespace offline", "Data Tools", SliceAction.JSON_MINIFY, "json minify compact"),
+        SearchableTool("JSON → CSV", "Convert JSON array into spreadsheet CSV", "Data Tools", SliceAction.JSON_TO_CSV, "json csv table excel"),
+        SearchableTool("CSV → JSON", "Convert CSV rows into JSON array", "Data Tools", SliceAction.CSV_TO_JSON, "csv json table"),
+        SearchableTool("JSON → YAML", "Convert JSON config into YAML", "Data Tools", SliceAction.JSON_TO_YAML, "json yaml config"),
+    )
 }

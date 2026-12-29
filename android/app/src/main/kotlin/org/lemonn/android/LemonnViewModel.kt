@@ -19,10 +19,15 @@ import org.lemonn.android.audio.LemonnSound
 import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.data.LemonnStore
 import org.lemonn.android.engine.AndroidMediaTarget
+import org.lemonn.android.engine.ArchiveEngine
 import org.lemonn.android.engine.ConversionRunner
+import org.lemonn.android.engine.CropPreset
+import org.lemonn.android.engine.DocumentEngine
+import org.lemonn.android.engine.ImageEngine
 import org.lemonn.android.engine.MediaEngine
 import org.lemonn.android.engine.OutputVerifier
 import org.lemonn.android.engine.PdfEngine
+import org.lemonn.android.engine.VisionEngine
 import org.lemonn.android.model.BatchProgress
 import org.lemonn.android.model.CircleMode
 import org.lemonn.android.model.HistoryEntry
@@ -43,6 +48,12 @@ enum class PostActionNav {
 }
 
 class LemonnViewModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        // Process-scoped: resets to false ONLY when the app is fully closed from Recents / killed by OS.
+        @Volatile
+        var hasPlayedColdSplash: Boolean = false
+    }
+
     private val store = LemonnStore(app)
 
     private val _selectedMode = MutableStateFlow(CircleMode.CONVERT)
@@ -135,6 +146,9 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         SliceAction.TO_ZIP,
         SliceAction.TO_TAR,
         SliceAction.TO_TGZ,
+        SliceAction.PDF_MERGE,
+        SliceAction.ZIP_ENCRYPT,
+        SliceAction.OCR_TEXT,
     )
 
     fun runAction(action: SliceAction, targetBytes: Long? = null) {
@@ -372,7 +386,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runVideoTrim(startMs: Long, endMs: Long, targetSpec: AndroidMediaTarget) {
+    fun runVideoTrim(startMs: Long, endMs: Long, targetSpec: AndroidMediaTarget, exportWav: Boolean = false) {
         val primary = _pickedFiles.value.firstOrNull() ?: return
         if (_isWorking.value) return
         _result.value = null
@@ -383,57 +397,573 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val ctx = getApplication<Application>()
                 val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "clip" }
-                val outName = "${stem}_trimmed.${targetSpec.extension}"
+                val ext = if (exportWav) "wav" else targetSpec.extension
+                val mime = if (exportWav) "audio/wav" else targetSpec.mimeType
+                val label = if (exportWav) "WAV" else targetSpec.label
+                val outName = "${stem}_trimmed.$ext"
                 val target = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    OutputWriter.createTarget(ctx, outName, targetSpec.mimeType, _settings.value)
+                    OutputWriter.createTarget(ctx, outName, mime, _settings.value)
                 }
                 val outcome = try {
-                    target.openStream().use { out ->
-                        MediaEngine.transcode(
-                            context = ctx,
-                            inputUri = primary.uri,
-                            target = targetSpec,
-                            outputStream = out,
-                            overrideStartMs = startMs,
-                            overrideEndMs = endMs,
-                        )
+                    if (exportWav) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            target.openStream().use { out ->
+                                MediaEngine.trimAudioToWav(ctx, primary.uri, startMs, endMs, out)
+                            }
+                        }
+                    } else {
+                        target.openStream().use { out ->
+                            MediaEngine.transcode(
+                                context = ctx,
+                                inputUri = primary.uri,
+                                target = targetSpec,
+                                outputStream = out,
+                                overrideStartMs = startMs,
+                                overrideEndMs = endMs,
+                            )
+                        }
                     }
                     target.finalize()
                     val check = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        OutputVerifier.verify(ctx, target.uri, targetSpec.mimeType, target.displayName)
+                        OutputVerifier.verify(ctx, target.uri, mime, target.displayName)
                     }
                     if (!check.passed) {
                         target.deleteOnFailure()
-                        ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
                     } else {
                         val secs = String.format(java.util.Locale.US, "%.1fs", (endMs - startMs) / 1000.0)
-                        val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, targetSpec.mimeType)
-                        val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Trimmed $secs (${targetSpec.label})", System.currentTimeMillis(), target.uri.toString(), targetSpec.mimeType, check.sizeBytes, true, target.folderLabel, SliceAction.VIDEO_TRIM_CUSTOM.name)
+                        val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, mime, inputSizeBytes = primary.sizeBytes)
+                        val actName = if (primary.category == org.lemonn.android.model.FileCategory.AUDIO) SliceAction.AUDIO_TRIM_CUSTOM.name else SliceAction.VIDEO_TRIM_CUSTOM.name
+                        val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Trimmed $secs ($label)", System.currentTimeMillis(), target.uri.toString(), mime, check.sizeBytes, true, target.folderLabel, actName)
                         r to h
                     }
                 } catch (t: Throwable) {
                     target.deleteOnFailure()
-                    ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Trim failed.") to null
+                    ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Trim failed.", inputSizeBytes = primary.sizeBytes) to null
                 }
-                _result.value = outcome.first
-                lastHistoryEntryId = outcome.second?.id
-                if (outcome.second != null && _settings.value.keepHistory) {
-                    val updated = listOf(outcome.second!!) + _history.value
-                    _history.value = updated.take(100)
-                    store.saveHistory(_history.value)
-                }
-                if (outcome.first.checkPassed) {
-                    LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
-                } else {
-                    LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
-                }
-                ConversionNotifier.notifyComplete(ctx, outcome.first)
-                _navEvent.value = if (outcome.first.checkPassed && outcome.first.outputUri != null) PostActionNav.RENAME else PostActionNav.RESULT
+                finishCustomOutcome(ctx, outcome)
             } finally {
                 _isWorking.value = false
                 activeJob = null
             }
         }
+    }
+
+    private fun finishCustomOutcome(ctx: Application, outcome: Pair<ResultInfo, HistoryEntry?>) {
+        _result.value = outcome.first
+        lastHistoryEntryId = outcome.second?.id
+        if (outcome.second != null && _settings.value.keepHistory) {
+            val updated = listOf(outcome.second!!) + _history.value
+            _history.value = updated.take(100)
+            store.saveHistory(_history.value)
+        }
+        if (outcome.first.checkPassed) {
+            LemonnSound.play(SoundCue.SUCCESS, HapticCue.SUCCESS)
+        } else {
+            LemonnSound.play(SoundCue.ERROR, HapticCue.ERROR_BUZZ)
+        }
+        ConversionNotifier.notifyComplete(ctx, outcome.first)
+        _navEvent.value = if (outcome.first.checkPassed && outcome.first.outputUri != null && outcome.first.textPayload == null) {
+            PostActionNav.RENAME
+        } else {
+            PostActionNav.RESULT
+        }
+    }
+
+    fun runQrGenerate(payload: String, stem: String) {
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val outName = "${stem.ifEmpty { "lemonn_qr" }}.png"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "image/png", _settings.value)
+                    try {
+                        val bmp = VisionEngine.generateQrBitmap(payload, sizePx = 768)
+                        try {
+                            target.openStream().use { out ->
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                                out.flush()
+                            }
+                        } finally {
+                            bmp.recycle()
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "image/png", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "image/png")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "QR code PNG", System.currentTimeMillis(), target.uri.toString(), "image/png", check.sizeBytes, true, target.folderLabel, SliceAction.QR_GENERATE.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "QR generation failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runDocumentScanPdf(pages: List<android.graphics.Bitmap>) {
+        if (pages.isEmpty() || _isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val outName = "lemonn_scan_${System.currentTimeMillis() / 1000}.pdf"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/pdf", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            PdfEngine.imagesToEnhancedPdf(pages, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/pdf", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/pdf")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Scanned ${pages.size} page(s)", System.currentTimeMillis(), target.uri.toString(), "application/pdf", check.sizeBytes, true, target.folderLabel, SliceAction.DOC_SCAN.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Scan PDF failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runPhotoEdit(
+        crop: CropPreset,
+        scalePct: Int,
+        brightness: Float,
+        contrast: Float,
+        watermark: String,
+        asPng: Boolean,
+    ) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "photo" }
+                val ext = if (asPng) "png" else "jpg"
+                val mime = if (asPng) "image/png" else "image/jpeg"
+                val outName = "${stem}_edited.$ext"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, mime, _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            ImageEngine.editAndSaveImage(ctx, primary.uri, crop, scalePct, brightness, contrast, watermark, asPng, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, mime, target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, mime, inputSizeBytes = primary.sizeBytes)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Edited (${crop.label})", System.currentTimeMillis(), target.uri.toString(), mime, check.sizeBytes, true, target.folderLabel, SliceAction.IMAGE_EDIT.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Photo edit failed.", inputSizeBytes = primary.sizeBytes) to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runPdfSignOrWatermark(
+        pageIndex: Int,
+        sigBitmap: android.graphics.Bitmap?,
+        normX: Float,
+        normY: Float,
+        watermark: String,
+    ) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "pdf" }
+                val outName = "${stem}_signed.pdf"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/pdf", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            PdfEngine.signAndWatermarkPdf(
+                                context = ctx,
+                                inputUri = primary.uri,
+                                targetPageIndex = pageIndex,
+                                signatureBitmap = sigBitmap,
+                                normX = normX,
+                                normY = normY,
+                                watermarkText = watermark,
+                                outputStream = out,
+                            )
+                        }
+                        sigBitmap?.recycle()
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/pdf", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/pdf", inputSizeBytes = primary.sizeBytes)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Signed / watermarked PDF", System.currentTimeMillis(), target.uri.toString(), "application/pdf", check.sizeBytes, true, target.folderLabel, SliceAction.PDF_ESIGN.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        sigBitmap?.recycle()
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Could not sign PDF.", inputSizeBytes = primary.sizeBytes) to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runZipEncrypt(password: String) {
+        val files = _pickedFiles.value
+        if (files.isEmpty() || _isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = files.first().displayName.substringBeforeLast('.').ifEmpty { "archive" }
+                val outName = "${stem}_locked.zip"
+                val totalIn = files.sumOf { it.sizeBytes }
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/zip", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            ArchiveEngine.encryptZipAes256(ctx, files, password, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/zip", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = totalIn) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, "AES-256 locked", target.uri, "application/zip", inputSizeBytes = totalIn)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Locked ZIP (AES-256)", System.currentTimeMillis(), target.uri.toString(), "application/zip", check.sizeBytes, true, target.folderLabel, SliceAction.ZIP_ENCRYPT.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "ZIP encryption failed.", inputSizeBytes = totalIn) to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runZipDecrypt(password: String) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val summary = ArchiveEngine.decryptZipSafely(ctx, primary.uri, password, _settings.value)
+                        val report = buildString {
+                            appendLine("Decrypted ${summary.extractedCount} file(s)")
+                            appendLine("Saved to: ${summary.folderLabel}")
+                            appendLine()
+                            summary.namesPreview.forEach { appendLine("• $it") }
+                        }.trim()
+                        val r = ResultInfo(primary.displayName, summary.totalBytes, summary.folderLabel, true, "Unlocked (${summary.extractedCount} files)", textPayload = report, textPayloadLabel = "Decrypted files", inputSizeBytes = primary.sizeBytes)
+                        val h = HistoryEntry(UUID.randomUUID().toString(), primary.displayName, "Decrypted ${summary.extractedCount} files", System.currentTimeMillis(), sizeBytes = summary.totalBytes, checkPassed = true, savedLocation = summary.folderLabel, actionName = SliceAction.ZIP_DECRYPT.name)
+                        r to h
+                    } catch (t: Throwable) {
+                        ResultInfo(primary.displayName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Wrong password or unreadable ZIP.", inputSizeBytes = primary.sizeBytes) to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun exportTextToPdf(text: String, sourceName: String) {
+        if (text.isBlank() || _isWorking.value) return
+        _isWorking.value = true
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = sourceName.substringBeforeLast('.').ifEmpty { "ocr_scan" }
+                val outName = "${stem}_ocr.pdf"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/pdf", _settings.value)
+                    try {
+                        target.openStream().use { out -> PdfEngine.writeTextToPdf(text, stem, out) }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/pdf", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/pdf")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "OCR → PDF", System.currentTimeMillis(), target.uri.toString(), "application/pdf", check.sizeBytes, true, target.folderLabel, SliceAction.OCR_TO_PDF.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "PDF export failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+            }
+        }
+    }
+
+    fun exportTextToDocx(text: String, sourceName: String) {
+        if (text.isBlank() || _isWorking.value) return
+        _isWorking.value = true
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = sourceName.substringBeforeLast('.').ifEmpty { "ocr_scan" }
+                val outName = "${stem}_ocr.docx"
+                val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, mime, _settings.value)
+                    try {
+                        target.openStream().use { out -> DocumentEngine.writeTextToDocx(text, stem, out) }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, mime, target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, mime)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "OCR → DOCX", System.currentTimeMillis(), target.uri.toString(), mime, check.sizeBytes, true, target.folderLabel, SliceAction.OCR_TO_DOCX.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "DOCX export failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+            }
+        }
+    }
+
+    fun exportTextToTxt(text: String, sourceName: String) {
+        if (text.isBlank() || _isWorking.value) return
+        _isWorking.value = true
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = sourceName.substringBeforeLast('.').ifEmpty { "ocr_scan" }
+                val outName = "${stem}_ocr.txt"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "text/plain", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            out.write(text.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                        target.finalize()
+                        val size = text.toByteArray(Charsets.UTF_8).size.toLong()
+                        val r = ResultInfo(target.displayName, size, target.folderLabel, true, "Passed (TXT)", target.uri, "text/plain")
+                        val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "OCR → TXT", System.currentTimeMillis(), target.uri.toString(), "text/plain", size, true, target.folderLabel, SliceAction.DOC_TO_TXT.name)
+                        r to h
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "TXT export failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+            }
+        }
+    }
+
+    fun runPassportSheet(copies: Int, brightness: Float, contrast: Float) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "passport" }
+                val outName = "${stem}_sheet_${copies}up.jpg"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "image/jpeg", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            ImageEngine.createPassportSheet(ctx, primary.uri, copies, brightness, contrast, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "image/jpeg", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "image/jpeg")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Passport sheet (${copies}-up)", System.currentTimeMillis(), target.uri.toString(), "image/jpeg", check.sizeBytes, true, target.folderLabel, SliceAction.IMAGE_EDIT.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Passport sheet failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runIdCardPdf(front: android.graphics.Bitmap, back: android.graphics.Bitmap?) {
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val outName = "lemonn_idcard_${System.currentTimeMillis() / 1000}.pdf"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "application/pdf", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            PdfEngine.createIdCardPdf(front, back, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "application/pdf", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "application/pdf")
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "ID Card A4 PDF", System.currentTimeMillis(), target.uri.toString(), "application/pdf", check.sizeBytes, true, target.folderLabel, SliceAction.ID_CARD_PDF.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "ID card PDF failed.") to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun runAudioStudio(gain: Float, normalize: Boolean, speed: Float) {
+        val primary = _pickedFiles.value.firstOrNull() ?: return
+        if (_isWorking.value) return
+        _result.value = null
+        _renameError.value = null
+        _navEvent.value = null
+        _isWorking.value = true
+        activeJob = viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "audio" }
+                val outName = "${stem}_studio.wav"
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val target = OutputWriter.createTarget(ctx, outName, "audio/wav", _settings.value)
+                    try {
+                        target.openStream().use { out ->
+                            MediaEngine.processAudioStudioToWav(ctx, primary.uri, gain, normalize, speed, out)
+                        }
+                        target.finalize()
+                        val check = OutputVerifier.verify(ctx, target.uri, "audio/wav", target.displayName)
+                        if (!check.passed) {
+                            target.deleteOnFailure()
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
+                        } else {
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "audio/wav", inputSizeBytes = primary.sizeBytes)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Audio Studio (${(gain * 100).toInt()}%, ${speed}×)", System.currentTimeMillis(), target.uri.toString(), "audio/wav", check.sizeBytes, true, target.folderLabel, SliceAction.AUDIO_STUDIO.name)
+                            r to h
+                        }
+                    } catch (t: Throwable) {
+                        target.deleteOnFailure()
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Audio Studio failed.", inputSizeBytes = primary.sizeBytes) to null
+                    }
+                }
+                finishCustomOutcome(ctx, outcome)
+            } finally {
+                _isWorking.value = false
+                activeJob = null
+            }
+        }
+    }
+
+    fun setLanguage(languageCode: String) {
+        val updated = _settings.value.copy(languageCode = languageCode)
+        _settings.value = updated
+        store.saveSettings(updated)
     }
 
     fun addPreset(label: String, action: SliceAction, targetBytes: Long? = null) {

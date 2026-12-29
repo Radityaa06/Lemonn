@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -85,6 +86,11 @@ class ShareSheetActivity : ComponentActivity() {
                 var completedResult by remember(sessionKey) { mutableStateOf<ResultInfo?>(null) }
                 var lastHistoryId by remember(sessionKey) { mutableStateOf<String?>(null) }
                 var renameError by remember(sessionKey) { mutableStateOf<String?>(null) }
+
+                BackHandler(enabled = step != ShareFlowStep.SHEET) {
+                    renameError = null
+                    step = ShareFlowStep.SHEET
+                }
 
                 Crossfade(targetState = step, label = "shareFlow") { currentStep ->
                     when (currentStep) {
@@ -165,6 +171,11 @@ class ShareSheetActivity : ComponentActivity() {
                                     cb.setPrimaryClip(ClipData.newPlainText("Lemonn Result", payload))
                                     Toast.makeText(this@ShareSheetActivity, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                                 },
+                                onBack = {
+                                    completedResult = null
+                                    renameError = null
+                                    step = ShareFlowStep.SHEET
+                                },
                                 onConvertAnother = {
                                     completedResult = null
                                     renameError = null
@@ -197,6 +208,36 @@ class ShareSheetActivity : ComponentActivity() {
                                         .onFailure {
                                             Toast.makeText(this@ShareSheetActivity, "No app found to open this file.", Toast.LENGTH_SHORT).show()
                                         }
+                                    return
+                                }
+                                val interactiveActions = setOf(
+                                    org.lemonn.android.model.SliceAction.IMAGE_EDIT,
+                                    org.lemonn.android.model.SliceAction.PDF_ESIGN,
+                                    org.lemonn.android.model.SliceAction.PDF_WATERMARK,
+                                    org.lemonn.android.model.SliceAction.PDF_MANAGE_PAGES,
+                                    org.lemonn.android.model.SliceAction.VIDEO_TRIM_CUSTOM,
+                                    org.lemonn.android.model.SliceAction.AUDIO_TRIM_CUSTOM,
+                                    org.lemonn.android.model.SliceAction.QR_GENERATE,
+                                    org.lemonn.android.model.SliceAction.DOC_SCAN,
+                                    org.lemonn.android.model.SliceAction.ZIP_ENCRYPT,
+                                    org.lemonn.android.model.SliceAction.ZIP_DECRYPT,
+                                    org.lemonn.android.model.SliceAction.ID_CARD_PDF,
+                                    org.lemonn.android.model.SliceAction.AUDIO_STUDIO,
+                                    org.lemonn.android.model.SliceAction.VIDEO_COMPRESS_MB,
+                                    org.lemonn.android.model.SliceAction.VAULT,
+                                    org.lemonn.android.model.SliceAction.FIND_DUPLICATES,
+                                )
+                                if (action in interactiveActions) {
+                                    val launch = Intent(this@ShareSheetActivity, MainActivity::class.java).apply {
+                                        putExtra(MainActivity.EXTRA_HANDOFF_ACTION, action.name)
+                                        putParcelableArrayListExtra(
+                                            MainActivity.EXTRA_HANDOFF_URIS,
+                                            ArrayList(sharedFiles.map { it.uri }),
+                                        )
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                    startActivity(launch)
+                                    finish()
                                     return
                                 }
                                 isWorking = true

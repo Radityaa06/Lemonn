@@ -36,3 +36,9 @@
 # Keep readable line numbers for crash debugging without leaking local names
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# ZXing & zip4j
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+-keep class net.lingala.zip4j.** { *; }
+-dontwarn net.lingala.zip4j.**

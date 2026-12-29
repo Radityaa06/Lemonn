@@ -70,6 +70,7 @@ import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.LocalLemonnStrings
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -301,11 +302,17 @@ fun ModeTabRow(
     onSelectMode: (CircleMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalLemonnStrings.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CircleMode.entries.forEach { mode ->
+            val modeLabel = when (mode) {
+                CircleMode.CONVERT -> strings.convert
+                CircleMode.TOOLS -> strings.tools
+                CircleMode.ACTIONS -> strings.actions
+            }
             val isSelected = mode == selectedMode
             val bgColor by animateColorAsState(
                 targetValue = if (isSelected) LemonInk else Color.Transparent,
@@ -334,7 +341,7 @@ fun ModeTabRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = mode.label,
+                    text = modeLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = txtColor,
                     maxLines = 1,
@@ -351,6 +358,7 @@ fun BottomPillNav(
     onSelectTab: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalLemonnStrings.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -361,6 +369,11 @@ fun BottomPillNav(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BottomTab.entries.forEach { tab ->
+            val tabLabel = when (tab) {
+                BottomTab.CIRCLE -> strings.circle
+                BottomTab.HISTORY -> strings.history
+                BottomTab.SETTINGS -> strings.settings
+            }
             val isActive = tab == activeTab
             val txtColor by animateColorAsState(
                 targetValue = if (isActive) LemonYellow else LemonCream,
@@ -382,7 +395,7 @@ fun BottomPillNav(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = tab.label,
+                    text = tabLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = txtColor,
                     maxLines = 1,

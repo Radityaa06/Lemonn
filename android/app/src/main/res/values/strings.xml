@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Lemonn</string>
+    <string name="shortcut_qr_make">QR Maker</string>
+    <string name="shortcut_doc_scan">Scan Doc</string>
+    <string name="shortcut_compress">Compress Size</string>
+    <string name="shortcut_search">Search Tools</string>
 </resources>

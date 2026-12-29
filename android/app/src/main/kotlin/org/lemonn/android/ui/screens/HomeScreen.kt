@@ -77,6 +77,7 @@ import org.lemonn.android.audio.SoundCue
 import org.lemonn.android.model.BatchProgress
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.CircleMode
+import org.lemonn.android.model.HistoryEntry
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.model.SliceCatalog
 import org.lemonn.android.model.SliceSpec
@@ -93,6 +94,7 @@ import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.LocalLemonnStrings
 import kotlin.math.roundToInt
 
 @Composable
@@ -104,6 +106,7 @@ fun HomeScreen(
     selectedSliceId: String?,
     isWorking: Boolean,
     batchProgress: BatchProgress? = null,
+    recentEntries: List<HistoryEntry> = emptyList(),
     hasActiveNotifications: Boolean = false,
     onSelectMode: (CircleMode) -> Unit,
     onExitSubfolder: () -> Unit = {},
@@ -111,10 +114,13 @@ fun HomeScreen(
     onChooseFile: () -> Unit,
     onClearFile: () -> Unit = {},
     onCancelWork: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
+    onRecentClick: (HistoryEntry) -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onTourAnchor: (TourTarget, Rect) -> Unit = { _, _ -> },
     onSelectTab: (BottomTab) -> Unit,
 ) {
+    val strings = LocalLemonnStrings.current
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
 
@@ -205,11 +211,17 @@ fun HomeScreen(
                         }
                     }
 
-                    NotificationBellButton(
-                        hasBadge = hasActiveNotifications,
-                        modifier = Modifier.tourAnchor(TourTarget.BELL, onTourAnchor),
-                        onClick = onNotificationsClick,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SearchIconButton(onClick = onSearchClick)
+                        NotificationBellButton(
+                            hasBadge = hasActiveNotifications,
+                            modifier = Modifier.tourAnchor(TourTarget.BELL, onTourAnchor),
+                            onClick = onNotificationsClick,
+                        )
+                    }
                 }
             }
 
@@ -370,9 +382,9 @@ fun HomeScreen(
 
             LemonnPillButton(
                 text = when {
-                    isWorking -> "Cancel"
-                    pickedFile != null -> "Choose another file"
-                    else -> "Choose a file"
+                    isWorking -> strings.cancel
+                    pickedFile != null -> strings.chooseAnother
+                    else -> strings.chooseFile
                 },
                 onClick = { if (isWorking) onCancelWork() else onChooseFile() },
                 enabled = true,
@@ -381,6 +393,40 @@ fun HomeScreen(
                 borderColor = LemonInk,
                 modifier = Modifier.tourAnchor(TourTarget.CHOOSE_FILE, onTourAnchor),
             )
+
+            // Compact Recent files strip when idle
+            if (pickedFile == null && !isWorking && recentEntries.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = strings.recentFiles,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = LemonInkMuted,
+                    )
+                    recentEntries.take(2).forEach { entry ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(LemonCream.copy(alpha = 0.85f))
+                                .border(1.dp, LemonInk.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
+                                .clickable(role = Role.Button) { onRecentClick(entry) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = entry.outputName,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = LemonInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 
@@ -602,6 +648,42 @@ private fun LemonHeaderLogo(modifier: Modifier = Modifier) {
         }
         drawPath(path = leaf, color = LemonGreen)
         drawPath(path = leaf, color = LemonInk, style = Stroke(width = r * 0.08f, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun SearchIconButton(
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(LemonCream)
+            .border(1.5.dp, LemonInk, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Search tools" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(20.dp)) {
+            val w = size.width
+            val h = size.height
+            val sw = w * 0.12f
+            drawCircle(
+                color = LemonInk,
+                radius = w * 0.30f,
+                center = Offset(w * 0.42f, h * 0.42f),
+                style = Stroke(width = sw),
+            )
+            drawLine(
+                color = LemonInk,
+                start = Offset(w * 0.65f, h * 0.65f),
+                end = Offset(w * 0.90f, h * 0.90f),
+                strokeWidth = sw,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }
 

@@ -294,6 +294,7 @@ fun IntroScreen(
             launch {
                 delay(460)
                 LemonnSound.play(SoundCue.INTRO_MORPH, HapticCue.LOCK_IN)
+                LemonnSound.playIntroNameSting()
                 morphProgress.animateTo(
                     1f,
                     spring(dampingRatio = 0.68f, stiffness = 170f),
@@ -305,7 +306,7 @@ fun IntroScreen(
             LemonnSound.play(SoundCue.INTRO_REVEAL, HapticCue.LIGHT_TICK)
             showContent = true
         } else if (!splashDispatched) {
-            delay(560)
+            delay(820)
             splashDispatched = true
             onSplashFinished?.invoke()
         }

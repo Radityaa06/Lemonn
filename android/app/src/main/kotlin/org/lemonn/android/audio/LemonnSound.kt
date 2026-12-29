@@ -7,10 +7,12 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.lemonn.android.R
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
@@ -87,13 +89,40 @@ object LemonnSound {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (am != null && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         }
+        val isIntroSfx = cue.name.startsWith("INTRO_")
         scope.launch {
             val pcm = cache.getOrPut(cue) { synthesize(cue) }
-            playPcm(pcm)
+            playPcm(pcm, volume = if (isIntroSfx) 0.42f else 0.78f)
         }
     }
 
-    private fun playPcm(samples: ShortArray) {
+    /** Plays the custom studio-mastered "Lemonn" sonic voice sting during the CGI opening animation. */
+    fun playIntroNameSting() {
+        if (!enabled) return
+        val ctx = appContext ?: return
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (am != null && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        scope.launch(Dispatchers.Main) {
+            runCatching {
+                val mp = MediaPlayer.create(ctx, R.raw.lemonn_intro_name) ?: return@runCatching
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                mp.setVolume(0.55f, 0.55f)
+                mp.setOnCompletionListener { it.release() }
+                mp.setOnErrorListener { player, _, _ ->
+                    player.release()
+                    true
+                }
+                mp.start()
+            }
+        }
+    }
+
+    private fun playPcm(samples: ShortArray, volume: Float = 1.0f) {
         if (samples.isEmpty()) return
         val byteLen = samples.size * 2
         val attrs = AudioAttributes.Builder()
@@ -113,6 +142,7 @@ object LemonnSound {
                 .setBufferSizeInBytes(byteLen)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
+            track.setVolume(volume.coerceIn(0f, 1f))
             track.write(samples, 0, samples.size)
             track.play()
             val durationMs = (samples.size * 1000L) / SAMPLE_RATE
