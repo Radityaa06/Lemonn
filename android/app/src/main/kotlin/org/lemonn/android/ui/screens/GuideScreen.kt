@@ -3,7 +3,9 @@
 package org.lemonn.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -99,112 +101,116 @@ fun GuideScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Format guide",
-                style = MaterialTheme.typography.headlineLarge,
-                color = LemonInk,
-            )
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = 48.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Done",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = LemonInk,
+                    text = "Format guide",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
                 )
-            }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search PNG, BMP, TAR, OCR...", color = LemonInkMuted) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = LemonCream,
-                unfocusedContainerColor = LemonCream,
-                focusedBorderColor = LemonInk,
-                unfocusedBorderColor = LemonInk.copy(alpha = 0.45f),
-                focusedTextColor = LemonInk,
-                unfocusedTextColor = LemonInk,
-                cursorColor = LemonInk,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val grouped = GuideCatalog.sections.mapNotNull { sec ->
-                val list = filtered.filter { it.section == sec }
-                if (list.isEmpty()) null else sec to list
-            }
-            if (grouped.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LemonCream)
-                            .padding(16.dp),
-                    ) {
-                        Text(
-                            text = "No matching formats",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = LemonInk,
-                        )
-                        Text(
-                            text = "Try searching PNG, PDF, BMP, AIFF, TAR, QR, or SHA-256.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LemonInkMuted,
-                        )
-                    }
+                TextButton(
+                    onClick = onBack,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Done",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = LemonYellow,
+                    )
                 }
-            } else {
-                grouped.forEach { (section, items) ->
-                    item(key = "header_$section") {
-                        Text(
-                            text = section,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = LemonInk,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                        )
-                    }
-                    items(items, key = { "${it.section}_${it.name}" }) { entry ->
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search PNG, BMP, TAR, OCR...", color = org.lemonn.android.ui.theme.StudioTextMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = org.lemonn.android.ui.theme.StudioGlass,
+                    unfocusedContainerColor = org.lemonn.android.ui.theme.StudioGlass,
+                    focusedBorderColor = LemonYellow,
+                    unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                    focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                    unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                    cursorColor = LemonYellow,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val grouped = GuideCatalog.sections.mapNotNull { sec ->
+                    val list = filtered.filter { it.section == sec }
+                    if (list.isEmpty()) null else sec to list
+                }
+                if (grouped.isEmpty()) {
+                    item {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(LemonCream)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                .background(org.lemonn.android.ui.theme.StudioGlass)
+                                .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(16.dp))
+                                .padding(16.dp),
                         ) {
                             Text(
-                                text = entry.name,
+                                text = "No matching formats",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = LemonInk,
+                                color = org.lemonn.android.ui.theme.StudioText,
                             )
                             Text(
-                                text = entry.note,
+                                text = "Try searching PNG, PDF, BMP, AIFF, TAR, QR, or SHA-256.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = LemonInkMuted,
+                                color = org.lemonn.android.ui.theme.StudioTextMuted,
                             )
+                        }
+                    }
+                } else {
+                    grouped.forEach { (section, items) ->
+                        item(key = "header_$section") {
+                            Text(
+                                text = section,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = LemonYellow,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(items, key = { "${it.section}_${it.name}" }) { entry ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.92f))
+                                    .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = entry.name,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = org.lemonn.android.ui.theme.StudioText,
+                                )
+                                Text(
+                                    text = entry.note,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = org.lemonn.android.ui.theme.StudioTextMuted,
+                                )
+                            }
                         }
                     }
                 }

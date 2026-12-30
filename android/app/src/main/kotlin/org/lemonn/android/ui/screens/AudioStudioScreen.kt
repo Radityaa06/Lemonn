@@ -39,10 +39,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.lemonn.android.model.PickedFileInfo
 import org.lemonn.android.ui.components.LemonnPillButton
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioGlassElevated
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 
 @Composable
 fun AudioStudioScreen(
@@ -57,123 +63,125 @@ fun AudioStudioScreen(
 
     val speedOptions = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Audio Studio", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-                Text(
-                    text = file.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LemonInkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(LemonCream)
-                .border(2.dp, LemonInk, RoundedCornerShape(22.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Volume Boost", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-                Text("${volumePct.toInt()}%", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = LemonInk)
-            }
-            Slider(
-                value = volumePct,
-                onValueChange = { volumePct = it },
-                valueRange = 50f..300f,
-                colors = SliderDefaults.colors(thumbColor = LemonInk, activeTrackColor = LemonInk),
-            )
-            Text(
-                text = "Built-in soft limiter prevents harsh distortion when boosting quiet voice notes.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = LemonInkMuted,
-            )
-
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(LemonYellow.copy(alpha = 0.4f))
-                    .clickable { normalize = !normalize }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(
-                    checked = normalize,
-                    onCheckedChange = { normalize = it },
-                    colors = CheckboxDefaults.colors(checkedColor = LemonInk, checkmarkColor = LemonYellow),
-                )
-                Column {
-                    Text("Auto-normalize loudness", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = LemonInk)
-                    Text("Brings peak volume evenly to studio level", style = MaterialTheme.typography.bodyMedium, color = LemonInkMuted)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Audio Studio", style = MaterialTheme.typography.headlineLarge, color = StudioText)
+                    Text(
+                        text = file.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = StudioTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(StudioGlass)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
 
-            Text("Playback Speed", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(StudioGlass.copy(alpha = 0.94f))
+                    .border(1.dp, StudioBorder, RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                speedOptions.forEach { opt ->
-                    val active = speed == opt
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) LemonInk else LemonYellow.copy(alpha = 0.45f))
-                            .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                            .clickable { speed = opt }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "${opt}×",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (active) LemonYellow else LemonInk,
-                        )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Volume Boost", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = StudioText)
+                    Text("${volumePct.toInt()}%", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = LemonYellow)
+                }
+                Slider(
+                    value = volumePct,
+                    onValueChange = { volumePct = it },
+                    valueRange = 50f..300f,
+                    colors = SliderDefaults.colors(thumbColor = LemonYellow, activeTrackColor = LemonYellow, inactiveTrackColor = StudioGlassElevated),
+                )
+                Text(
+                    text = "Built-in soft limiter prevents harsh distortion when boosting quiet voice notes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioTextMuted,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(StudioGlassElevated)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(14.dp))
+                        .clickable { normalize = !normalize }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = normalize,
+                        onCheckedChange = { normalize = it },
+                        colors = CheckboxDefaults.colors(checkedColor = LemonYellow, checkmarkColor = LemonInk, uncheckedColor = StudioTextMuted),
+                    )
+                    Column {
+                        Text("Auto-normalize loudness", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = StudioText)
+                        Text("Brings peak volume evenly to studio level", style = MaterialTheme.typography.bodyMedium, color = StudioTextMuted)
+                    }
+                }
+
+                Text("Playback Speed", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = StudioText)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    speedOptions.forEach { opt ->
+                        val active = speed == opt
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) LemonYellow else StudioGlassElevated)
+                                .border(1.dp, if (active) LemonYellow else StudioBorder, RoundedCornerShape(999.dp))
+                                .clickable { speed = opt }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${opt}×",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) LemonInk else StudioText,
+                            )
+                        }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            LemonnPillButton(
+                text = if (isWorking) "Processing…" else "Export boosted WAV",
+                onClick = { onProcess(volumePct / 100f, normalize, speed) },
+                enabled = !isWorking,
+                containerColor = LemonYellow,
+                contentColor = LemonInk,
+            )
         }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        LemonnPillButton(
-            text = if (isWorking) "Processing…" else "Export boosted WAV",
-            onClick = { onProcess(volumePct / 100f, normalize, speed) },
-            enabled = !isWorking,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
-        )
     }
 }

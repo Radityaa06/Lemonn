@@ -1284,11 +1284,11 @@ fun MainNavigation(
                     PhotoEditScreen(
                         file = imgFile,
                         isWorking = isWorking,
-                        onSave = { crop, scalePct, brightness, contrast, watermark, asPng ->
-                            vm.runPhotoEdit(crop, scalePct, brightness, contrast, watermark, asPng)
+                        onSave = { editParams ->
+                            vm.runPhotoEdit(editParams)
                         },
-                        onSavePassportSheet = { copies, brightness, contrast ->
-                            vm.runPassportSheet(copies, brightness, contrast)
+                        onSavePassportSheet = { copies, editParams ->
+                            vm.runPassportSheet(copies, editParams)
                         },
                         onBack = { backStack.removeLastOrNull() },
                     )

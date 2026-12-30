@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,15 +87,16 @@ fun RenameScreen(
     }
     val canSave = cleanedPreview.isNotEmpty()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonInk)
-            .safeDrawingPadding()
-            .imePadding()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         Spacer(modifier = Modifier.height(28.dp))
 
         Box(
@@ -142,7 +144,8 @@ fun RenameScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(LemonCream)
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(16.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,17 +155,17 @@ fun RenameScreen(
                         onValueChange = { stemText = it },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        label = { Text("File name", color = LemonInkMuted) },
+                        label = { Text("File name", color = org.lemonn.android.ui.theme.StudioTextMuted) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
                             onDone = { if (canSave) onSaveName(stemText) },
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = LemonInk,
-                            unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-                            focusedTextColor = LemonInk,
-                            unfocusedTextColor = LemonInk,
-                            cursorColor = LemonInk,
+                            focusedBorderColor = LemonYellow,
+                            unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                            focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                            unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                            cursorColor = LemonYellow,
                         ),
                         shape = RoundedCornerShape(12.dp),
                     )
@@ -170,14 +173,14 @@ fun RenameScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(LemonInk)
+                                .background(LemonYellow)
                                 .padding(horizontal = 10.dp, vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = ".$ext",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = LemonYellow,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = LemonInk,
                             )
                         }
                     }
@@ -216,6 +219,7 @@ fun RenameScreen(
                 contentColor = LemonInk,
                 borderColor = LemonInk,
             )
+        }
         }
     }
 }

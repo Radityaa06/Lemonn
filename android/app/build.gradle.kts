@@ -24,8 +24,8 @@ android {
     applicationId = "org.lemonn.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 16
-    versionName = "1.1.0"
+    versionCode = 17
+    versionName = "1.2.0"
     resValue("string", "admob_app_id", "ca-app-pub-9000030037020415~3420321782")
     ndk {
       // Universal for all real Android phones (64-bit arm64-v8a + legacy 32-bit armeabi-v7a).

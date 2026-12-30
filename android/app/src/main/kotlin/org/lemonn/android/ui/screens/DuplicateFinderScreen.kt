@@ -104,14 +104,14 @@ fun DuplicateFinderScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = LemonCream,
+            containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Delete duplicates?", style = MaterialTheme.typography.titleLarge, color = LemonInk) },
+            title = { Text("Delete duplicates?", style = MaterialTheme.typography.titleLarge, color = org.lemonn.android.ui.theme.StudioText) },
             text = {
                 Text(
                     text = "Permanently delete ${selectedToDelete.size} selected duplicate file(s)? One copy marked [Keep] remains safe.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LemonInk,
+                    color = org.lemonn.android.ui.theme.StudioTextMuted,
                 )
             },
             confirmButton = {
@@ -132,12 +132,12 @@ fun DuplicateFinderScreen(
                         }
                     },
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LemonInk, contentColor = LemonYellow),
+                    colors = ButtonDefaults.buttonColors(containerColor = LemonYellow, contentColor = LemonInk),
                 ) { Text("Delete", style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
-                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
                 }
             },
         )
@@ -145,144 +145,145 @@ fun DuplicateFinderScreen(
 
     val reclaimable = groups.sumOf { it.reclaimableBytes }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Duplicates", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        if (hasScanned) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (groups.isEmpty()) LemonGreen else LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text("Duplicates", style = MaterialTheme.typography.headlineLarge, color = org.lemonn.android.ui.theme.StudioText)
                 Text(
-                    text = "Scanned $scannedCount files" + if (scannedCount >= 600) " (max cap)" else "",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = LemonInk,
-                )
-                Text(
-                    text = if (groups.isEmpty()) "All clean!" else "Save ${formatFileSize(reclaimable)}",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = LemonInk,
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!hasScanned && !scanning) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(LemonCream)
-                            .border(2.dp, LemonInk, RoundedCornerShape(22.dp))
-                            .padding(20.dp),
-                    ) {
-                        Text(
-                            text = "Pick any folder (like Downloads or DCIM). Lemonn uses offline SHA-256 hashing to detect exact byte-identical duplicate photos, videos, and PDFs.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = LemonInkMuted,
-                        )
-                    }
-                }
-            }
-            if (scanning) {
-                item {
-                    Text(progressLabel.ifEmpty { "Hashing folder locally…" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-                }
-            }
-            items(groups, key = { it.sha256 }) { grp ->
-                Column(
+            if (hasScanned) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(LemonCream)
-                        .border(1.5.dp, LemonInk, RoundedCornerShape(18.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (groups.isEmpty()) LemonGreen.copy(alpha = 0.22f) else org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, if (groups.isEmpty()) LemonGreen else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "${grp.items.size} copies · ${formatFileSize(grp.sizeBytes)} each",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = LemonInk,
+                        text = "Scanned $scannedCount files" + if (scannedCount >= 600) " (max cap)" else "",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = org.lemonn.android.ui.theme.StudioText,
                     )
-                    grp.items.forEachIndexed { idx, item ->
-                        val checked = selectedToDelete.contains(item.uri)
-                        Row(
+                    Text(
+                        text = if (groups.isEmpty()) "All clean!" else "Save ${formatFileSize(reclaimable)}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (groups.isEmpty()) LemonGreen else LemonYellow,
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!hasScanned && !scanning) {
+                    item {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    if (checked) selectedToDelete.remove(item.uri) else selectedToDelete.add(item.uri)
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                                .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(22.dp))
+                                .padding(20.dp),
                         ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = {
-                                    if (it) selectedToDelete.add(item.uri) else selectedToDelete.remove(item.uri)
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = LemonInk, checkmarkColor = LemonYellow),
-                            )
                             Text(
-                                text = (if (idx == 0) "[Keep] " else "") + item.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LemonInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "Pick any folder (like Downloads or DCIM). Lemonn uses offline SHA-256 hashing to detect exact byte-identical duplicate photos, videos, and PDFs.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = org.lemonn.android.ui.theme.StudioTextMuted,
                             )
                         }
                     }
                 }
+                if (scanning) {
+                    item {
+                        Text(progressLabel.ifEmpty { "Hashing folder locally…" }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = LemonYellow)
+                    }
+                }
+                items(groups, key = { it.sha256 }) { grp ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                            .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(18.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "${grp.items.size} copies · ${formatFileSize(grp.sizeBytes)} each",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = LemonYellow,
+                        )
+                        grp.items.forEachIndexed { idx, item ->
+                            val checked = selectedToDelete.contains(item.uri)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (checked) selectedToDelete.remove(item.uri) else selectedToDelete.add(item.uri)
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = {
+                                        if (it) selectedToDelete.add(item.uri) else selectedToDelete.remove(item.uri)
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = LemonYellow, checkmarkColor = LemonInk, uncheckedColor = org.lemonn.android.ui.theme.StudioTextMuted),
+                                )
+                                Text(
+                                    text = (if (idx == 0) "[Keep] " else "") + item.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = org.lemonn.android.ui.theme.StudioText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
-        }
 
-        if (selectedToDelete.isNotEmpty()) {
+            if (selectedToDelete.isNotEmpty()) {
+                LemonnPillButton(
+                    text = "Delete ${selectedToDelete.size} selected duplicate(s)",
+                    onClick = { confirmDelete = true },
+                    containerColor = LemonYellow,
+                    contentColor = LemonInk,
+                )
+            }
             LemonnPillButton(
-                text = "Delete ${selectedToDelete.size} selected duplicate(s)",
-                onClick = { confirmDelete = true },
-                containerColor = LemonInk,
-                contentColor = LemonYellow,
-                borderColor = LemonInk,
+                text = if (scanning) "Scanning…" else "Choose folder to scan",
+                onClick = { folderLauncher.launch(null) },
+                enabled = !scanning,
+                containerColor = if (selectedToDelete.isEmpty()) LemonYellow else org.lemonn.android.ui.theme.StudioGlassElevated,
+                contentColor = if (selectedToDelete.isEmpty()) LemonInk else org.lemonn.android.ui.theme.StudioText,
+                borderColor = org.lemonn.android.ui.theme.StudioBorder,
             )
         }
-        LemonnPillButton(
-            text = if (scanning) "Scanning…" else "Choose folder to scan",
-            onClick = { folderLauncher.launch(null) },
-            enabled = !scanning,
-            containerColor = if (selectedToDelete.isEmpty()) LemonInk else LemonCream,
-            contentColor = if (selectedToDelete.isEmpty()) LemonYellow else LemonInk,
-            borderColor = LemonInk,
-        )
     }
 }

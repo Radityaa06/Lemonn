@@ -138,9 +138,9 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.2</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>8</string>
+    <string>9</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Jyothi Raditya C. All rights reserved.</string>
     <key>LSMinimumSystemVersion</key>

@@ -22,6 +22,7 @@ import org.lemonn.android.engine.AndroidMediaTarget
 import org.lemonn.android.engine.ArchiveEngine
 import org.lemonn.android.engine.ConversionRunner
 import org.lemonn.android.engine.CropPreset
+import org.lemonn.android.engine.PhotoEditParams
 import org.lemonn.android.engine.DocumentEngine
 import org.lemonn.android.engine.ImageEngine
 import org.lemonn.android.engine.MediaEngine
@@ -554,14 +555,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runPhotoEdit(
-        crop: CropPreset,
-        scalePct: Int,
-        brightness: Float,
-        contrast: Float,
-        watermark: String,
-        asPng: Boolean,
-    ) {
+    fun runPhotoEdit(params: PhotoEditParams) {
         val primary = _pickedFiles.value.firstOrNull() ?: return
         if (_isWorking.value) return
         _result.value = null
@@ -572,14 +566,14 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val ctx = getApplication<Application>()
                 val stem = primary.displayName.substringBeforeLast('.').ifEmpty { "photo" }
-                val ext = if (asPng) "png" else "jpg"
-                val mime = if (asPng) "image/png" else "image/jpeg"
+                val ext = params.outputFormat.extension
+                val mime = params.outputFormat.mimeType
                 val outName = "${stem}_edited.$ext"
                 val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val target = OutputWriter.createTarget(ctx, outName, mime, _settings.value)
                     try {
                         target.openStream().use { out ->
-                            ImageEngine.editAndSaveImage(ctx, primary.uri, crop, scalePct, brightness, contrast, watermark, asPng, out)
+                            ImageEngine.editAndSaveImage(ctx, primary.uri, params, out)
                         }
                         target.finalize()
                         val check = OutputVerifier.verify(ctx, target.uri, mime, target.displayName)
@@ -587,8 +581,10 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
                             target.deleteOnFailure()
                             ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
                         } else {
+                            val tags = params.activeEditTags()
+                            val summary = if (tags.isEmpty()) "Edited (${params.outputFormat.label})" else "Edited (${tags.take(3).joinToString(", ")})"
                             val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, mime, inputSizeBytes = primary.sizeBytes)
-                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Edited (${crop.label})", System.currentTimeMillis(), target.uri.toString(), mime, check.sizeBytes, true, target.folderLabel, SliceAction.IMAGE_EDIT.name)
+                            val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, summary, System.currentTimeMillis(), target.uri.toString(), mime, check.sizeBytes, true, target.folderLabel, SliceAction.IMAGE_EDIT.name)
                             r to h
                         }
                     } catch (t: Throwable) {
@@ -839,7 +835,7 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runPassportSheet(copies: Int, brightness: Float, contrast: Float) {
+    fun runPassportSheet(copies: Int, params: PhotoEditParams) {
         val primary = _pickedFiles.value.firstOrNull() ?: return
         if (_isWorking.value) return
         _result.value = null
@@ -855,21 +851,21 @@ class LemonnViewModel(app: Application) : AndroidViewModel(app) {
                     val target = OutputWriter.createTarget(ctx, outName, "image/jpeg", _settings.value)
                     try {
                         target.openStream().use { out ->
-                            ImageEngine.createPassportSheet(ctx, primary.uri, copies, brightness, contrast, out)
+                            ImageEngine.createPassportSheet(ctx, primary.uri, copies, params, out)
                         }
                         target.finalize()
                         val check = OutputVerifier.verify(ctx, target.uri, "image/jpeg", target.displayName)
                         if (!check.passed) {
                             target.deleteOnFailure()
-                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error) to null
+                            ResultInfo(target.displayName, 0L, target.folderLabel, false, check.label, errorMessage = check.error, inputSizeBytes = primary.sizeBytes) to null
                         } else {
-                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "image/jpeg")
+                            val r = ResultInfo(target.displayName, check.sizeBytes, target.folderLabel, true, check.label, target.uri, "image/jpeg", inputSizeBytes = primary.sizeBytes)
                             val h = HistoryEntry(UUID.randomUUID().toString(), target.displayName, "Passport sheet (${copies}-up)", System.currentTimeMillis(), target.uri.toString(), "image/jpeg", check.sizeBytes, true, target.folderLabel, SliceAction.IMAGE_EDIT.name)
                             r to h
                         }
                     } catch (t: Throwable) {
                         target.deleteOnFailure()
-                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Passport sheet failed.") to null
+                        ResultInfo(outName, 0L, _settings.value.outputFolderLabel, false, "Failed", errorMessage = t.message ?: "Passport sheet failed.", inputSizeBytes = primary.sizeBytes) to null
                     }
                 }
                 finishCustomOutcome(ctx, outcome)

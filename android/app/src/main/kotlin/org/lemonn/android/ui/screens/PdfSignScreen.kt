@@ -131,283 +131,284 @@ fun PdfSignScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("E-Sign PDF", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Page preview + switcher
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(170.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                val bmp = thumbs.getOrNull(pageIdx)
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "PDF page ${pageIdx + 1}",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                    )
-                } else {
-                    Text("Page ${pageIdx + 1}", style = MaterialTheme.typography.bodyLarge, color = LemonInkMuted)
-                }
-            }
-
-            if (totalPages > 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "◀ Prev",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (pageIdx > 0) LemonInk else LemonInkMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LemonCream)
-                            .clickable(enabled = pageIdx > 0) { pageIdx-- }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                    Text(
-                        text = "Sign page ${pageIdx + 1} of $totalPages",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = LemonInk,
-                    )
-                    Text(
-                        text = "Next ▶",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (pageIdx < totalPages - 1) LemonInk else LemonInkMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LemonCream)
-                            .clickable(enabled = pageIdx < totalPages - 1) { pageIdx++ }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            if (savedSigs.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Saved signatures (tap to reuse)", style = MaterialTheme.typography.labelLarge, color = LemonInk)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        savedSigs.forEach { sig ->
-                            val active = selectedSavedSig?.id == sig.id
-                            val preview = remember(sig.id) { SignatureStore.loadBitmap(sig) }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(58.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
-                                    .border(if (active) 2.5.dp else 1.dp, if (active) LemonInk else LemonInk.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        selectedSavedSig = if (active) null else sig
-                                        if (!active) { strokes.clear(); activeStroke = emptyList() }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (preview != null) {
-                                    Image(bitmap = preview.asImageBitmap(), contentDescription = sig.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(48.dp)
-                                        .clickable(role = Role.Button) {
-                                            SignatureStore.delete(context, sig.id)
-                                            if (selectedSavedSig?.id == sig.id) selectedSavedSig = null
-                                            savedSigs = SignatureStore.list(context)
-                                        },
-                                    contentAlignment = Alignment.TopEnd,
-                                ) {
-                                    Text(
-                                        text = "✕",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = LemonInk,
-                                        modifier = Modifier.padding(4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Draw signature", style = MaterialTheme.typography.labelLarge, color = LemonInk)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (strokes.isNotEmpty()) {
+                Text("E-Sign PDF", style = MaterialTheme.typography.headlineLarge, color = org.lemonn.android.ui.theme.StudioText)
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Page preview + switcher
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .border(1.5.dp, LemonYellow.copy(alpha = 0.7f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = thumbs.getOrNull(pageIdx)
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "PDF page ${pageIdx + 1}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                        )
+                    } else {
+                        Text("Page ${pageIdx + 1}", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF54504A))
+                    }
+                }
+
+                if (totalPages > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = "Save",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = LemonYellow,
+                            text = "◀ Prev",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (pageIdx > 0) LemonYellow else org.lemonn.android.ui.theme.StudioTextMuted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(LemonInk)
-                                .clickable {
-                                    renderSignatureBitmap(strokes.toList(), padSizeW, padSizeH)?.let { bmp ->
-                                        val saved = SignatureStore.save(context, bmp)
-                                        bmp.recycle()
-                                        savedSigs = SignatureStore.list(context)
-                                        selectedSavedSig = saved
+                                .background(org.lemonn.android.ui.theme.StudioGlass)
+                                .clickable(enabled = pageIdx > 0) { pageIdx-- }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "Sign page ${pageIdx + 1} of $totalPages",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = org.lemonn.android.ui.theme.StudioText,
+                        )
+                        Text(
+                            text = "Next ▶",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (pageIdx < totalPages - 1) LemonYellow else org.lemonn.android.ui.theme.StudioTextMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(org.lemonn.android.ui.theme.StudioGlass)
+                                .clickable(enabled = pageIdx < totalPages - 1) { pageIdx++ }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                if (savedSigs.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Saved signatures (tap to reuse)", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            savedSigs.forEach { sig ->
+                                val active = selectedSavedSig?.id == sig.id
+                                val preview = remember(sig.id) { SignatureStore.loadBitmap(sig) }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White)
+                                        .border(if (active) 2.5.dp else 1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            selectedSavedSig = if (active) null else sig
+                                            if (!active) { strokes.clear(); activeStroke = emptyList() }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (preview != null) {
+                                        Image(bitmap = preview.asImageBitmap(), contentDescription = sig.label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(48.dp)
+                                            .clickable(role = Role.Button) {
+                                                SignatureStore.delete(context, sig.id)
+                                                if (selectedSavedSig?.id == sig.id) selectedSavedSig = null
+                                                savedSigs = SignatureStore.list(context)
+                                            },
+                                        contentAlignment = Alignment.TopEnd,
+                                    ) {
+                                        Text(
+                                            text = "✕",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = LemonInk,
+                                            modifier = Modifier.padding(4.dp),
+                                        )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Draw signature", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (strokes.isNotEmpty()) {
+                            Text(
+                                text = "Save",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = LemonInk,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(LemonYellow)
+                                    .clickable {
+                                        renderSignatureBitmap(strokes.toList(), padSizeW, padSizeH)?.let { bmp ->
+                                            val saved = SignatureStore.save(context, bmp)
+                                            bmp.recycle()
+                                            savedSigs = SignatureStore.list(context)
+                                            selectedSavedSig = saved
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = org.lemonn.android.ui.theme.StudioText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(org.lemonn.android.ui.theme.StudioGlass)
+                                .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                                .clickable { strokes.clear(); activeStroke = emptyList(); selectedSavedSig = null }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = LemonInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LemonCream)
-                            .border(1.dp, LemonInk, RoundedCornerShape(999.dp))
-                            .clickable { strokes.clear(); activeStroke = emptyList(); selectedSavedSig = null }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
                 }
-            }
 
-            // Finger-draw Signature Pad
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White)
-                    .border(2.dp, LemonInk, RoundedCornerShape(18.dp))
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { start ->
-                                activeStroke = listOf(start)
-                            },
-                            onDragEnd = {
-                                if (activeStroke.size > 1) strokes.add(activeStroke)
-                                activeStroke = emptyList()
-                            },
-                            onDragCancel = { activeStroke = emptyList() },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                activeStroke = activeStroke + change.position
-                            },
-                        )
-                    },
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    padSizeW = size.width
-                    padSizeH = size.height
-                    val strokeStyle = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    fun drawPts(pts: List<Offset>) {
-                        if (pts.size < 2) return
-                        val p = Path().apply {
-                            moveTo(pts.first().x, pts.first().y)
-                            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                // Finger-draw Signature Pad (crisp white paper surface for clear ink!)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .border(2.dp, LemonYellow.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { start -> activeStroke = listOf(start) },
+                                onDragEnd = {
+                                    if (activeStroke.size > 1) strokes.add(activeStroke)
+                                    activeStroke = emptyList()
+                                },
+                                onDragCancel = { activeStroke = emptyList() },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    activeStroke = activeStroke + change.position
+                                },
+                            )
+                        },
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        padSizeW = size.width
+                        padSizeH = size.height
+                        val strokeStyle = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        fun drawPts(pts: List<Offset>) {
+                            if (pts.size < 2) return
+                            val p = Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                            }
+                            drawPath(p, color = LemonInk, style = strokeStyle)
                         }
-                        drawPath(p, color = LemonInk, style = strokeStyle)
+                        strokes.forEach { drawPts(it) }
+                        drawPts(activeStroke)
                     }
-                    strokes.forEach { drawPts(it) }
-                    drawPts(activeStroke)
-                }
-                if (strokes.isEmpty() && activeStroke.isEmpty()) {
-                    Text(
-                        text = "Sign here with your finger",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LemonInkMuted,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-            }
-
-            // Position presets
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0.08f to "Bottom Left", 0.33f to "Center", 0.56f to "Bottom Right").forEach { (xPos, label) ->
-                    val active = normX == xPos
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) LemonInk else LemonCream)
-                            .border(1.dp, LemonInk, RoundedCornerShape(999.dp))
-                            .clickable { normX = xPos },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) LemonYellow else LemonInk)
+                    if (strokes.isEmpty() && activeStroke.isEmpty()) {
+                        Text(
+                            text = "Sign here with your finger",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF54504A),
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
                 }
+
+                // Position presets
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.08f to "Bottom Left", 0.33f to "Center", 0.56f to "Bottom Right").forEach { (xPos, label) ->
+                        val active = normX == xPos
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) LemonYellow else org.lemonn.android.ui.theme.StudioGlass)
+                                .border(1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                                .clickable { normX = xPos },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonInk else org.lemonn.android.ui.theme.StudioText)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = watermark,
+                    onValueChange = { watermark = it },
+                    label = { Text("Optional diagonal watermark (e.g. CONFIDENTIAL)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LemonYellow,
+                        unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                        focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        focusedLabelColor = LemonYellow,
+                        unfocusedLabelColor = org.lemonn.android.ui.theme.StudioTextMuted,
+                        cursorColor = LemonYellow,
+                        focusedContainerColor = org.lemonn.android.ui.theme.StudioGlass,
+                        unfocusedContainerColor = org.lemonn.android.ui.theme.StudioGlass,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
-            OutlinedTextField(
-                value = watermark,
-                onValueChange = { watermark = it },
-                label = { Text("Optional diagonal watermark (e.g. CONFIDENTIAL)") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = LemonInk,
-                    unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-                    focusedTextColor = LemonInk,
-                    unfocusedTextColor = LemonInk,
-                    cursorColor = LemonInk,
-                    focusedContainerColor = LemonCream,
-                    unfocusedContainerColor = LemonCream,
-                ),
-                modifier = Modifier.fillMaxWidth(),
+            val canSave = (strokes.isNotEmpty() || selectedSavedSig != null || watermark.isNotBlank()) && !isWorking
+            LemonnPillButton(
+                text = if (isWorking) "Applying…" else "Stamp & Save PDF",
+                onClick = {
+                    val sigBmp = selectedSavedSig?.let { SignatureStore.loadBitmap(it) }
+                        ?: renderSignatureBitmap(strokes.toList(), padSizeW, padSizeH)
+                    onSaveSignedPdf(pageIdx, sigBmp, normX, 0.80f, watermark)
+                },
+                enabled = canSave,
+                containerColor = LemonYellow,
+                contentColor = LemonInk,
             )
         }
-
-        val canSave = (strokes.isNotEmpty() || selectedSavedSig != null || watermark.isNotBlank()) && !isWorking
-        LemonnPillButton(
-            text = if (isWorking) "Applying…" else "Stamp & Save PDF",
-            onClick = {
-                val sigBmp = selectedSavedSig?.let { SignatureStore.loadBitmap(it) }
-                    ?: renderSignatureBitmap(strokes.toList(), padSizeW, padSizeH)
-                onSaveSignedPdf(pageIdx, sigBmp, normX, 0.80f, watermark)
-            },
-            enabled = canSave,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
-        )
     }
 }

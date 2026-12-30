@@ -254,4 +254,62 @@ class UtilsAndFormatTest {
         assertEquals(h1, h2)
         assertFalse(h1 == h3)
     }
+
+    @Test
+    fun photoEditCropRatioPanAndResizeMathAreExact() {
+        // Orientation swap on 90/270
+        assertEquals(1200 to 800, org.lemonn.android.engine.ImageEngine.computeOrientedSize(1200, 800, 0))
+        assertEquals(800 to 1200, org.lemonn.android.engine.ImageEngine.computeOrientedSize(1200, 800, 90))
+        assertEquals(1200 to 800, org.lemonn.android.engine.ImageEngine.computeOrientedSize(1200, 800, 180))
+        assertEquals(800 to 1200, org.lemonn.android.engine.ImageEngine.computeOrientedSize(1200, 800, -90))
+
+        // 1:1 crop on landscape 1600×800 pans smoothly left -> center -> right
+        val leftRect = org.lemonn.android.engine.ImageEngine.computeCropRect(1600, 800, org.lemonn.android.engine.CropPreset.SQUARE, offsetX = -1f)
+        val midRect = org.lemonn.android.engine.ImageEngine.computeCropRect(1600, 800, org.lemonn.android.engine.CropPreset.SQUARE, offsetX = 0f)
+        val rightRect = org.lemonn.android.engine.ImageEngine.computeCropRect(1600, 800, org.lemonn.android.engine.CropPreset.SQUARE, offsetX = 1f)
+        assertEquals(0, leftRect[0])
+        assertEquals(400, midRect[0])
+        assertEquals(800, rightRect[0])
+        assertEquals(800, midRect[2])
+        assertEquals(800, midRect[3])
+
+        // 4:5 portrait crop on 1000×1000 produces exact 800×1000
+        val portRect = org.lemonn.android.engine.ImageEngine.computeCropRect(1000, 1000, org.lemonn.android.engine.CropPreset.PORTRAIT)
+        assertEquals(800, portRect[2])
+        assertEquals(1000, portRect[3])
+
+        // Passport always outputs locked 413×531 px regardless of scale mode
+        val passOut = org.lemonn.android.engine.ImageEngine.computeOutputSize(
+            cropW = 700,
+            cropH = 900,
+            preset = org.lemonn.android.engine.CropPreset.PASSPORT,
+            resizeMode = org.lemonn.android.engine.PhotoResizeMode.SCALE,
+            scalePercent = 150,
+        )
+        assertEquals(413 to 531, passOut)
+
+        // Exact W×H aspect lock uses active cropped ratio (4:5 = 0.8)
+        assertEquals(1350, org.lemonn.android.engine.ImageEngine.computeAspectLockedHeight(1080, 4f / 5f))
+        assertEquals(1080, org.lemonn.android.engine.ImageEngine.computeAspectLockedWidth(1350, 4f / 5f))
+
+        // Scale % clamps cleanly and computes exact dimensions
+        assertEquals(
+            540 to 675,
+            org.lemonn.android.engine.ImageEngine.computeOutputSize(
+                cropW = 1080,
+                cropH = 1350,
+                preset = org.lemonn.android.engine.CropPreset.PORTRAIT,
+                resizeMode = org.lemonn.android.engine.PhotoResizeMode.SCALE,
+                scalePercent = 50,
+            ),
+        )
+
+        // Default PhotoEditParams is unmodified and all 8 presets + 8 ratios exist
+        val def = org.lemonn.android.engine.PhotoEditParams()
+        assertFalse(def.isModified())
+        assertEquals(8, org.lemonn.android.engine.CropPreset.entries.size)
+        assertEquals(8, org.lemonn.android.engine.PhotoFilterPreset.entries.size)
+        assertTrue(def.copy(cropPreset = org.lemonn.android.engine.CropPreset.STORY_9_16).isModified())
+        assertTrue(def.copy(redactBoxes = listOf(org.lemonn.android.engine.RedactBox(0.1f, 0.1f, 0.2f, 0.2f))).activeEditTags().contains("1 blur"))
+    }
 }

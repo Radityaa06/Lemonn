@@ -50,10 +50,16 @@ import kotlinx.coroutines.withContext
 import org.lemonn.android.engine.ImageEngine
 import org.lemonn.android.engine.ScanFilter
 import org.lemonn.android.ui.components.LemonnPillButton
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioGlassElevated
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 import java.io.File
 
 @Composable
@@ -133,77 +139,78 @@ fun IdCardPdfScreen(
         camLauncher.launch(uri)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("ID Card PDF", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScanFilter.entries.forEach { f ->
-                val active = f == filter
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) LemonInk else LemonCream)
-                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                        .clickable { filter = f },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(f.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonYellow else LemonInk)
-                }
-            }
-        }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IdSideCard(
-                title = "Front Side (Required)",
-                bitmap = frontDisplay,
-                onCamera = { launchCamera("front") },
-                onGallery = { targetSide = "front"; pickLauncher.launch("image/*") },
-            )
-            IdSideCard(
-                title = "Back Side (Optional)",
-                bitmap = backDisplay,
-                onCamera = { launchCamera("back") },
-                onGallery = { targetSide = "back"; pickLauncher.launch("image/*") },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("ID Card PDF", style = MaterialTheme.typography.headlineLarge, color = StudioText)
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(StudioGlass)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScanFilter.entries.forEach { f ->
+                    val active = f == filter
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else StudioGlass)
+                            .border(1.dp, if (active) LemonYellow else StudioBorder, RoundedCornerShape(999.dp))
+                            .clickable { filter = f },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(f.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonInk else StudioText)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IdSideCard(
+                    title = "Front Side (Required)",
+                    bitmap = frontDisplay,
+                    onCamera = { launchCamera("front") },
+                    onGallery = { targetSide = "front"; pickLauncher.launch("image/*") },
+                )
+                IdSideCard(
+                    title = "Back Side (Optional)",
+                    bitmap = backDisplay,
+                    onCamera = { launchCamera("back") },
+                    onGallery = { targetSide = "back"; pickLauncher.launch("image/*") },
+                )
+            }
+
+            LemonnPillButton(
+                text = if (isWorking) "Building PDF…" else "Save printable A4 PDF",
+                onClick = { frontDisplay?.let { onSavePdf(it, backDisplay) } },
+                enabled = frontDisplay != null && !isWorking,
+                containerColor = LemonYellow,
+                contentColor = LemonInk,
             )
         }
-
-        LemonnPillButton(
-            text = if (isWorking) "Building PDF…" else "Save printable A4 PDF",
-            onClick = { frontDisplay?.let { onSavePdf(it, backDisplay) } },
-            enabled = frontDisplay != null && !isWorking,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
-        )
     }
 }
 
@@ -218,19 +225,19 @@ private fun IdSideCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(LemonCream)
-            .border(2.dp, LemonInk, RoundedCornerShape(20.dp))
+            .background(StudioGlass.copy(alpha = 0.94f))
+            .border(1.dp, StudioBorder, RoundedCornerShape(20.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = LemonInk)
+        Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = StudioText)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(145.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White)
-                .border(1.dp, LemonInk.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
+                .background(Color(0xFF141518))
+                .border(1.dp, StudioBorder, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (bitmap != null && !bitmap.isRecycled) {
@@ -241,12 +248,12 @@ private fun IdSideCard(
                     modifier = Modifier.fillMaxSize().padding(6.dp),
                 )
             } else {
-                Text("Add photo for $title", style = MaterialTheme.typography.bodyMedium, color = LemonInkMuted)
+                Text("Add photo for $title", style = MaterialTheme.typography.bodyMedium, color = StudioTextMuted)
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LemonnPillButton("Camera", onCamera, containerColor = LemonYellow, contentColor = LemonInk, borderColor = LemonInk, modifier = Modifier.weight(1f))
-            LemonnPillButton("Gallery", onGallery, containerColor = Color.White, contentColor = LemonInk, borderColor = LemonInk, modifier = Modifier.weight(1f))
+            LemonnPillButton("Camera", onCamera, containerColor = LemonYellow, contentColor = LemonInk, modifier = Modifier.weight(1f))
+            LemonnPillButton("Gallery", onGallery, containerColor = StudioGlassElevated, contentColor = StudioText, borderColor = StudioBorder, modifier = Modifier.weight(1f))
         }
     }
 }

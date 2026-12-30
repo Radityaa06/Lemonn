@@ -161,123 +161,125 @@ fun MediaTrimScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isAudioOnly) "Trim Audio" else "Trim Video",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = LemonInk,
-                )
-                Text(
-                    text = file.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LemonInkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        // Exact duration preset chips: 15s, 20s, 30s, 60s, Custom, Full
-        val presets: List<Pair<String, Long?>> = listOf(
-            "15s" to 15_000L,
-            "20s" to 20_000L,
-            "30s" to 30_000L,
-            "60s" to 60_000L,
-            "Custom" to -1L,
-            "Full" to null,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            presets.forEach { (label, lenMs) ->
-                val active = activePreset == label
-                val enabled = lenMs == null || lenMs == -1L || lenMs <= durationMs + 500L
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) LemonInk else LemonCream.copy(alpha = if (enabled) 1f else 0.5f))
-                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                        .clickable(enabled = enabled, role = Role.Button) {
-                            if (lenMs == -1L) activePreset = "Custom"
-                            else applyDurationPreset(label, lenMs)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (active) LemonYellow else if (enabled) LemonInk else LemonInkMuted,
-                    )
-                }
-            }
-        }
-
-        // Visual timeline (waveform for audio / filmstrip for video) + exact RangeSlider
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(LemonCream)
-                .border(2.dp, LemonInk, RoundedCornerShape(20.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Start ${formatMs(startMs.toLong())}", style = MaterialTheme.typography.labelLarge, color = LemonInk)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(LemonGreen.copy(alpha = 0.25f))
-                        .border(1.dp, LemonGreen, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 2.dp),
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Clip: ${formatMs(clipMs)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = LemonInk,
+                        text = if (isAudioOnly) "Trim Audio" else "Trim Video",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = org.lemonn.android.ui.theme.StudioText,
+                    )
+                    Text(
+                        text = file.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = org.lemonn.android.ui.theme.StudioTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text("End ${formatMs(endMs.toLong())}", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
 
-            Box(
+            // Exact duration preset chips: 15s, 20s, 30s, 60s, Custom, Full
+            val presets: List<Pair<String, Long?>> = listOf(
+                "15s" to 15_000L,
+                "20s" to 20_000L,
+                "30s" to 30_000L,
+                "60s" to 60_000L,
+                "Custom" to -1L,
+                "Full" to null,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                presets.forEach { (label, lenMs) ->
+                    val active = activePreset == label
+                    val enabled = lenMs == null || lenMs == -1L || lenMs <= durationMs + 500L
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else org.lemonn.android.ui.theme.StudioGlass.copy(alpha = if (enabled) 0.94f else 0.45f))
+                            .border(1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                            .clickable(enabled = enabled, role = Role.Button) {
+                                if (lenMs == -1L) activePreset = "Custom"
+                                else applyDurationPreset(label, lenMs)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (active) LemonInk else if (enabled) org.lemonn.android.ui.theme.StudioText else org.lemonn.android.ui.theme.StudioTextMuted,
+                        )
+                    }
+                }
+            }
+
+            // Visual timeline (waveform for audio / filmstrip for video) + exact RangeSlider
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(LemonInk),
-                contentAlignment = Alignment.Center,
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                    .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Start ${formatMs(startMs.toLong())}", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(LemonGreen.copy(alpha = 0.22f))
+                            .border(1.dp, LemonGreen, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "Clip: ${formatMs(clipMs)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = LemonGreen,
+                        )
+                    }
+                    Text("End ${formatMs(endMs.toLong())}", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF121316))
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
                 if (isAudioOnly) {
                     val bars = if (waveform.isNotEmpty()) waveform else List(48) { idx ->
                         val v = kotlin.math.abs(kotlin.math.sin(idx * 0.45f)) * 0.65f + 0.25f
@@ -346,9 +348,9 @@ fun MediaTrimScreen(
                 },
                 valueRange = 0f..safeMax,
                 colors = SliderDefaults.colors(
-                    thumbColor = LemonInk,
+                    thumbColor = LemonYellow,
                     activeTrackColor = LemonGreen,
-                    inactiveTrackColor = LemonInk.copy(alpha = 0.18f),
+                    inactiveTrackColor = org.lemonn.android.ui.theme.StudioGlassElevated,
                 ),
             )
 
@@ -368,7 +370,7 @@ fun MediaTrimScreen(
                         activePreset = "Custom"
                     }
                 }
-                Text("Fine-tune", style = MaterialTheme.typography.bodyMedium, color = LemonInkMuted)
+                Text("Fine-tune", style = MaterialTheme.typography.bodyMedium, color = org.lemonn.android.ui.theme.StudioTextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NudgeChip("-1s") {
                         endMs = (endMs - 1000f).coerceAtLeast((startMs + 500f).coerceAtMost(safeMax))
@@ -383,7 +385,7 @@ fun MediaTrimScreen(
         }
 
         // Output format selector
-        Text("Output format", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+        Text("Output format", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (isAudioOnly) {
                 listOf(false to "M4A (AAC)", true to "WAV (Lossless)").forEach { (wavFlag, label) ->
@@ -393,15 +395,15 @@ fun MediaTrimScreen(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) LemonInk else LemonCream)
-                            .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else org.lemonn.android.ui.theme.StudioGlass)
+                            .border(1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
                             .clickable(role = Role.Button) {
                                 exportWav = wavFlag
                                 selectedTarget = AndroidMediaTarget.M4A_AAC
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonYellow else LemonInk)
+                        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonInk else org.lemonn.android.ui.theme.StudioText)
                     }
                 }
             } else {
@@ -416,15 +418,15 @@ fun MediaTrimScreen(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) LemonInk else LemonCream)
-                            .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else org.lemonn.android.ui.theme.StudioGlass)
+                            .border(1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
                             .clickable(role = Role.Button) {
                                 exportWav = false
                                 selectedTarget = target
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonYellow else LemonInk)
+                        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = if (active) LemonInk else org.lemonn.android.ui.theme.StudioText)
                     }
                 }
             }
@@ -456,9 +458,9 @@ fun MediaTrimScreen(
                 }
             },
             enabled = !isWorking && clipMs >= 500L && !loading,
-            containerColor = LemonCream,
-            contentColor = LemonInk,
-            borderColor = LemonInk,
+            containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
+            contentColor = org.lemonn.android.ui.theme.StudioText,
+            borderColor = org.lemonn.android.ui.theme.StudioBorder,
         )
 
         LemonnPillButton(
@@ -468,10 +470,10 @@ fun MediaTrimScreen(
                 onRunTrim(startMs.toLong(), endMs.toLong(), selectedTarget, exportWav)
             },
             enabled = !isWorking && clipMs >= 500L && !loading,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
+            containerColor = LemonYellow,
+            contentColor = LemonInk,
         )
+        }
     }
 }
 
@@ -481,8 +483,8 @@ private fun NudgeChip(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(LemonYellow.copy(alpha = 0.65f))
-            .border(1.dp, LemonInk, RoundedCornerShape(10.dp))
+            .background(org.lemonn.android.ui.theme.StudioGlassElevated)
+            .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(10.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -490,7 +492,7 @@ private fun NudgeChip(label: String, onClick: () -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = LemonInk,
+            color = LemonYellow,
         )
     }
 }

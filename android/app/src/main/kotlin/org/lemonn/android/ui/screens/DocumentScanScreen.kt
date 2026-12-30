@@ -149,232 +149,233 @@ fun DocumentScanScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Scan Doc", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        // Filter selector
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScanFilter.entries.forEach { f ->
-                val active = f == selectedFilter
-                Box(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Scan Doc", style = MaterialTheme.typography.headlineLarge, color = org.lemonn.android.ui.theme.StudioText)
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) LemonInk else LemonCream)
-                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Button) { applyFilterToAll(f) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = f.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (active) LemonYellow else LemonInk,
-                    )
-                }
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
-        }
 
-        // Page preview strip or empty drop card
-        if (pages.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(LemonCream)
-                    .border(2.dp, LemonInk, RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(24.dp),
-                ) {
-                    Text("No pages yet", style = MaterialTheme.typography.titleLarge, color = LemonInk)
-                    Text(
-                        text = "Snap a page with your camera or pick photos from gallery. Lemonn enhances contrast and builds a crisp offline A4 PDF.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LemonInkMuted,
-                    )
+            // Filter selector
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScanFilter.entries.forEach { f ->
+                    val active = f == selectedFilter
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else org.lemonn.android.ui.theme.StudioGlass)
+                            .border(1.dp, if (active) LemonYellow else org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) { applyFilterToAll(f) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = f.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (active) LemonInk else org.lemonn.android.ui.theme.StudioText,
+                        )
+                    }
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+
+            // Page preview strip or empty drop card
+            if (pages.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White)
-                        .border(2.dp, LemonInk, RoundedCornerShape(20.dp)),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.92f))
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        bitmap = pages.last().preview.asImageBitmap(),
-                        contentDescription = "Latest scanned page",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(8.dp),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        Text("No pages yet", style = MaterialTheme.typography.titleLarge, color = org.lemonn.android.ui.theme.StudioText)
+                        Text(
+                            text = "Snap a page with your camera or pick photos from gallery. Lemonn enhances contrast and builds a crisp offline A4 PDF.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = org.lemonn.android.ui.theme.StudioTextMuted,
+                        )
+                    }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "${pages.size} page(s) ready",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = LemonInk,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(LemonCream)
-                                .border(1.dp, LemonInk, RoundedCornerShape(999.dp))
-                                .clickable {
-                                    val lastIdx = pages.lastIndex
-                                    val last = pages[lastIdx]
-                                    val m = Matrix().apply { postRotate(90f) }
-                                    val rotRaw = Bitmap.createBitmap(last.rawBitmap, 0, 0, last.rawBitmap.width, last.rawBitmap.height, m, true)
-                                    val rotPrev = ImageEngine.applyScanFilter(rotRaw, selectedFilter)
-                                    pages[lastIdx] = last.copy(rawBitmap = rotRaw, preview = rotPrev)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("↻ Rotate", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-                        }
-                        if (pages.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFF141518))
+                            .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(20.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = pages.last().preview.asImageBitmap(),
+                            contentDescription = "Latest scanned page",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${pages.size} page(s) ready",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = org.lemonn.android.ui.theme.StudioText,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
                                 modifier = Modifier
                                     .heightIn(min = 38.dp)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(LemonCream)
-                                    .border(1.dp, LemonInk, RoundedCornerShape(999.dp))
+                                    .background(org.lemonn.android.ui.theme.StudioGlassElevated)
+                                    .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
                                     .clickable {
                                         val lastIdx = pages.lastIndex
-                                        val tmp = pages[lastIdx]
-                                        pages[lastIdx] = pages[lastIdx - 1]
-                                        pages[lastIdx - 1] = tmp
+                                        val last = pages[lastIdx]
+                                        val m = Matrix().apply { postRotate(90f) }
+                                        val rotRaw = Bitmap.createBitmap(last.rawBitmap, 0, 0, last.rawBitmap.width, last.rawBitmap.height, m, true)
+                                        val rotPrev = ImageEngine.applyScanFilter(rotRaw, selectedFilter)
+                                        pages[lastIdx] = last.copy(rawBitmap = rotRaw, preview = rotPrev)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("◀ Swap", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = LemonInk)
+                                Text("↻ Rotate", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = org.lemonn.android.ui.theme.StudioText)
+                            }
+                            if (pages.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(org.lemonn.android.ui.theme.StudioGlassElevated)
+                                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            val lastIdx = pages.lastIndex
+                                            val tmp = pages[lastIdx]
+                                            pages[lastIdx] = pages[lastIdx - 1]
+                                            pages[lastIdx - 1] = tmp
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("◀ Swap", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = org.lemonn.android.ui.theme.StudioText)
+                                }
                             }
                         }
                     }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    itemsIndexed(pages, key = { _, p -> p.id }) { idx, page ->
-                        Box(
-                            modifier = Modifier
-                                .size(width = 74.dp, height = 98.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(1.5.dp, LemonInk, RoundedCornerShape(12.dp)),
-                        ) {
-                            Image(
-                                bitmap = page.preview.asImageBitmap(),
-                                contentDescription = "Page ${idx + 1}",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(pages, key = { _, p -> p.id }) { idx, page ->
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(48.dp)
-                                    .clickable(role = Role.Button) { pages.removeAt(idx) },
-                                contentAlignment = Alignment.TopEnd,
+                                    .size(width = 74.dp, height = 98.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White)
+                                    .border(1.5.dp, LemonYellow.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
                             ) {
+                                Image(
+                                    bitmap = page.preview.asImageBitmap(),
+                                    contentDescription = "Page ${idx + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                                 Box(
                                     modifier = Modifier
-                                        .padding(3.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(LemonInk),
-                                    contentAlignment = Alignment.Center,
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp)
+                                        .clickable(role = Role.Button) { pages.removeAt(idx) },
+                                    contentAlignment = Alignment.TopEnd,
                                 ) {
-                                    Text("✕", style = MaterialTheme.typography.labelMedium, color = LemonYellow)
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(3.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(LemonInk),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("✕", style = MaterialTheme.typography.labelMedium, color = LemonYellow)
+                                    }
                                 }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(3.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(LemonGreen)
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                            ) {
-                                Text("${idx + 1}", style = MaterialTheme.typography.labelMedium, color = LemonInk)
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(3.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(LemonGreen)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                ) {
+                                    Text("${idx + 1}", style = MaterialTheme.typography.labelMedium, color = LemonInk)
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LemonnPillButton(
+                    text = "Camera",
+                    onClick = {
+                        val file = File(context.cacheDir, "scan_${System.nanoTime()}.jpg")
+                        pendingCameraFile = file
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        cameraLauncher.launch(uri)
+                    },
+                    containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
+                    contentColor = org.lemonn.android.ui.theme.StudioText,
+                    borderColor = org.lemonn.android.ui.theme.StudioBorder,
+                    modifier = Modifier.weight(1f),
+                )
+                LemonnPillButton(
+                    text = "Gallery",
+                    onClick = { galleryLauncher.launch("image/*") },
+                    containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
+                    contentColor = org.lemonn.android.ui.theme.StudioText,
+                    borderColor = org.lemonn.android.ui.theme.StudioBorder,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
             LemonnPillButton(
-                text = "Camera",
-                onClick = {
-                    val file = File(context.cacheDir, "scan_${System.nanoTime()}.jpg")
-                    pendingCameraFile = file
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    cameraLauncher.launch(uri)
-                },
-                containerColor = LemonCream,
+                text = if (isWorking) "Building PDF…" else "Save PDF (${pages.size} page${if (pages.size == 1) "" else "s"})",
+                onClick = { onExportPdf(pages.map { it.preview }) },
+                enabled = pages.isNotEmpty() && !isWorking,
+                containerColor = LemonYellow,
                 contentColor = LemonInk,
-                borderColor = LemonInk,
-                modifier = Modifier.weight(1f),
-            )
-            LemonnPillButton(
-                text = "Gallery",
-                onClick = { galleryLauncher.launch("image/*") },
-                containerColor = LemonCream,
-                contentColor = LemonInk,
-                borderColor = LemonInk,
-                modifier = Modifier.weight(1f),
             )
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        LemonnPillButton(
-            text = if (isWorking) "Building PDF…" else "Save PDF (${pages.size} page${if (pages.size == 1) "" else "s"})",
-            onClick = { onExportPdf(pages.map { it.preview }) },
-            enabled = pages.isNotEmpty() && !isWorking,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
-        )
     }
 }

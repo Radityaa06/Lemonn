@@ -49,17 +49,21 @@ fun BeforeAfterSlider(
     modifier: Modifier = Modifier,
     beforeLabel: String = "Before",
     afterLabel: String = "After",
+    darkStage: Boolean = false,
 ) {
     var splitFraction by remember { mutableFloatStateOf(0.5f) }
+    val borderColor = if (darkStage) Color(0xFF3E3B36) else LemonInk
+    val lightCheck = if (darkStage) Color(0xFF2B2926) else Color(0xFFF3F3F3)
+    val darkCheck = if (darkStage) Color(0xFF22201D) else Color(0xFFDADADA)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .border(2.dp, LemonInk, RoundedCornerShape(18.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(18.dp))
             .pointerInput(Unit) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    splitFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
+                    splitFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0.04f, 0.96f)
                 }
             },
     ) {
@@ -68,12 +72,10 @@ fun BeforeAfterSlider(
             val cell = 14.dp.toPx()
             val cols = (size.width / cell).toInt() + 1
             val rows = (size.height / cell).toInt() + 1
-            val light = Color(0xFFF3F3F3)
-            val dark = Color(0xFFDADADA)
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     drawRect(
-                        color = if ((r + c) % 2 == 0) light else dark,
+                        color = if ((r + c) % 2 == 0) lightCheck else darkCheck,
                         topLeft = Offset(c * cell, r * cell),
                         size = Size(cell, cell),
                     )

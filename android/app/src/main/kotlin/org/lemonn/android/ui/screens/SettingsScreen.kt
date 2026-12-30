@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import org.lemonn.android.model.BottomTab
 import org.lemonn.android.model.LemonnSettings
 import org.lemonn.android.ui.components.BottomPillNav
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.components.TourTarget
 import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.AppLanguage
@@ -64,6 +65,11 @@ import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
 import org.lemonn.android.ui.theme.LocalLemonnStrings
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioGlassElevated
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 
 @Composable
 fun SettingsScreen(
@@ -101,38 +107,40 @@ fun SettingsScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = strings.settings,
-                style = MaterialTheme.typography.headlineLarge,
-                color = LemonInk,
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonInk)
-                    .clickable(role = Role.Button, onClick = onUpdateClick)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = versionLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = LemonYellow,
+                    text = strings.settings,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = StudioText,
                 )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(StudioGlassElevated)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onUpdateClick)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = versionLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = LemonYellow,
+                    )
+                }
             }
-        }
 
         Column(
             modifier = Modifier
@@ -292,7 +300,7 @@ fun SettingsScreen(
             Text(
                 text = "Lemonn for Android · © 2026 Jyothi Raditya C",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                color = LemonInk.copy(alpha = 0.65f),
+                color = StudioTextMuted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,6 +312,7 @@ fun SettingsScreen(
             activeTab = BottomTab.SETTINGS,
             onSelectTab = onSelectTab,
         )
+        }
     }
 }
 
@@ -325,15 +334,15 @@ private fun SettingsSection(
                     letterSpacing = 0.8.sp,
                     fontSize = 11.sp,
                 ),
-                color = LemonInk.copy(alpha = 0.72f),
+                color = LemonYellow.copy(alpha = 0.88f),
                 modifier = Modifier.padding(start = 6.dp),
             )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
+                    .background(StudioGlass.copy(alpha = 0.92f))
+                    .border(1.dp, StudioBorder, RoundedCornerShape(20.dp)),
                 content = content,
             )
         }
@@ -345,7 +354,7 @@ private fun SectionDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
         thickness = 1.dp,
-        color = LemonInk.copy(alpha = 0.09f),
+        color = Color.White.copy(alpha = 0.08f),
     )
 }
 
@@ -375,14 +384,14 @@ private fun SettingsValueRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = LemonInk,
+                color = StudioText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                color = LemonInkMuted,
+                color = StudioTextMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -394,7 +403,7 @@ private fun SettingsValueRow(
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = LemonInk.copy(alpha = 0.8f),
+                color = LemonYellow,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -403,7 +412,7 @@ private fun SettingsValueRow(
                 Text(
                     text = "›",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = LemonInkMuted,
+                    color = StudioTextMuted,
                 )
             }
         }
@@ -436,14 +445,14 @@ private fun SettingsStatusRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = LemonInk,
+                color = StudioText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                color = LemonInkMuted,
+                color = StudioTextMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -451,10 +460,10 @@ private fun SettingsStatusRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (positive) LemonGreen.copy(alpha = 0.22f) else LemonYellow.copy(alpha = 0.7f))
+                .background(if (positive) LemonGreen.copy(alpha = 0.22f) else LemonYellow.copy(alpha = 0.22f))
                 .border(
                     width = 1.dp,
-                    color = if (positive) LemonGreen.copy(alpha = 0.65f) else LemonInk.copy(alpha = 0.35f),
+                    color = if (positive) LemonGreen.copy(alpha = 0.65f) else LemonYellow.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(999.dp),
                 )
                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -465,7 +474,7 @@ private fun SettingsStatusRow(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 ),
-                color = LemonInk,
+                color = if (positive) LemonGreen else LemonYellow,
             )
         }
     }
@@ -496,14 +505,14 @@ private fun SettingsToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = LemonInk,
+                color = StudioText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                color = LemonInkMuted,
+                color = StudioTextMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -515,7 +524,7 @@ private fun SettingsToggleRow(
 @Composable
 private fun LemonnToggleSwitch(checked: Boolean) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) LemonGreen else Color(0xFFE6E0C8),
+        targetValue = if (checked) LemonGreen else StudioGlassElevated,
         animationSpec = tween(180),
         label = "switchTrack",
     )
@@ -530,7 +539,7 @@ private fun LemonnToggleSwitch(checked: Boolean) {
             .height(28.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .border(1.5.dp, LemonInk, CircleShape),
+            .border(1.dp, if (checked) LemonGreen else StudioBorder, CircleShape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Spacer(
@@ -538,8 +547,7 @@ private fun LemonnToggleSwitch(checked: Boolean) {
                 .offset(x = thumbOffset)
                 .size(21.dp)
                 .clip(CircleShape)
-                .background(if (checked) LemonCream else LemonInk.copy(alpha = 0.85f))
-                .border(1.dp, LemonInk, CircleShape),
+                .background(if (checked) Color.White else StudioTextMuted),
         )
     }
 }

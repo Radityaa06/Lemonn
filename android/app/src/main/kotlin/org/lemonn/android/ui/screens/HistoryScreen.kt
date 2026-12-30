@@ -68,6 +68,7 @@ import org.lemonn.android.model.HistoryEntry
 import org.lemonn.android.model.formatFileSize
 import org.lemonn.android.ui.components.BottomPillNav
 import org.lemonn.android.ui.components.LemonnInfoCard
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.components.TourTarget
 import org.lemonn.android.ui.components.tourAnchor
 import org.lemonn.android.ui.theme.LemonCream
@@ -75,11 +76,16 @@ import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioGlassElevated
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val DeleteIconTint = Color(0xFFB42318)
+private val DeleteIconTint = Color(0xFFEF4444)
 
 private fun formatHistoryTimestamp(millis: Long): String {
     if (millis <= 0L) return ""
@@ -134,20 +140,20 @@ fun HistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = LemonCream,
+            containerColor = StudioGlassElevated,
             shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
                     text = "Clear history?",
                     style = MaterialTheme.typography.titleLarge,
-                    color = LemonInk,
+                    color = StudioText,
                 )
             },
             text = {
                 Text(
                     text = "This removes all ${entries.size} saved history entries. Your actual converted files stay on your phone.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LemonInk,
+                    color = StudioTextMuted,
                 )
             },
             confirmButton = {
@@ -174,7 +180,7 @@ fun HistoryScreen(
                     onClick = { confirmClear = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                    Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = StudioText)
                 }
             },
         )
@@ -183,20 +189,20 @@ fun HistoryScreen(
     if (confirmDeleteSelected) {
         AlertDialog(
             onDismissRequest = { confirmDeleteSelected = false },
-            containerColor = LemonCream,
+            containerColor = StudioGlassElevated,
             shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
                     text = "Delete ${selectedIds.size} item(s)?",
                     style = MaterialTheme.typography.titleLarge,
-                    color = LemonInk,
+                    color = StudioText,
                 )
             },
             text = {
                 Text(
                     text = "This removes the selected entries from History. Your converted files remain saved on your phone.",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LemonInk,
+                    color = StudioTextMuted,
                 )
             },
             confirmButton = {
@@ -223,34 +229,35 @@ fun HistoryScreen(
                     onClick = { confirmDeleteSelected = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                    Text(text = "Cancel", style = MaterialTheme.typography.labelLarge, color = StudioText)
                 }
             },
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
             ) {
-                Text(
-                    text = if (selectMode) "${selectedIds.size} selected" else "History",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = LemonInk,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (selectMode) "${selectedIds.size} selected" else "History",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = StudioText,
+                    )
                 if (entries.isNotEmpty()) {
                     if (selectMode) {
                         Row(
@@ -272,7 +279,7 @@ fun HistoryScreen(
                                 Text(
                                     text = if (allFilteredSelected) "None" else "All",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = LemonInk,
+                                    color = StudioText,
                                 )
                             }
                             TextButton(
@@ -285,7 +292,7 @@ fun HistoryScreen(
                                 Text(
                                     text = "Done",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = LemonInk,
+                                    color = LemonYellow,
                                 )
                             }
                         }
@@ -305,7 +312,7 @@ fun HistoryScreen(
                                 Text(
                                     text = "Select",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = LemonInk,
+                                    color = LemonYellow,
                                 )
                             }
                             TextButton(
@@ -315,7 +322,7 @@ fun HistoryScreen(
                                 Text(
                                     text = "Clear",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = LemonInk,
+                                    color = StudioTextMuted,
                                 )
                             }
                         }
@@ -328,17 +335,17 @@ fun HistoryScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search history...", color = LemonInkMuted) },
+                placeholder = { Text("Search history...", color = StudioTextMuted) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = LemonCream,
-                    unfocusedContainerColor = LemonCream,
-                    focusedBorderColor = LemonInk,
-                    unfocusedBorderColor = LemonInk.copy(alpha = 0.45f),
-                    focusedTextColor = LemonInk,
-                    unfocusedTextColor = LemonInk,
-                    cursorColor = LemonInk,
+                    focusedContainerColor = StudioGlass,
+                    unfocusedContainerColor = StudioGlass,
+                    focusedBorderColor = LemonYellow,
+                    unfocusedBorderColor = StudioBorder,
+                    focusedTextColor = StudioText,
+                    unfocusedTextColor = StudioText,
+                    cursorColor = LemonYellow,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -390,11 +397,11 @@ fun HistoryScreen(
                                 .animateItem()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(
-                                    if (selectMode && isSelected) LemonGreen.copy(alpha = 0.25f) else LemonCream,
+                                    if (selectMode && isSelected) LemonGreen.copy(alpha = 0.2f) else StudioGlass.copy(alpha = 0.92f),
                                 )
                                 .border(
-                                    width = if (selectMode && isSelected) 2.dp else 0.dp,
-                                    color = if (selectMode && isSelected) LemonInk else Color.Transparent,
+                                    width = if (selectMode && isSelected) 1.5.dp else 1.dp,
+                                    color = if (selectMode && isSelected) LemonGreen else StudioBorder,
                                     shape = RoundedCornerShape(16.dp),
                                 )
                                 .clickable {
@@ -424,14 +431,14 @@ fun HistoryScreen(
                                 Text(
                                     text = entry.outputName,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = LemonInk,
+                                    color = StudioText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = meta,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = LemonInkMuted,
+                                    color = StudioTextMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -450,7 +457,7 @@ fun HistoryScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             ShareArrowIcon(
-                                                tint = LemonInk,
+                                                tint = LemonYellow,
                                                 modifier = Modifier.size(18.dp),
                                             )
                                         }
@@ -496,10 +503,10 @@ fun HistoryScreen(
                     enabled = shareableSelected.isNotEmpty(),
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LemonInk,
-                        contentColor = LemonCream,
-                        disabledContainerColor = LemonInk.copy(alpha = 0.25f),
-                        disabledContentColor = LemonInk.copy(alpha = 0.55f),
+                        containerColor = LemonYellow,
+                        contentColor = LemonInk,
+                        disabledContainerColor = StudioGlass,
+                        disabledContentColor = StudioTextMuted,
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -518,8 +525,8 @@ fun HistoryScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = DeleteIconTint,
                         contentColor = Color.White,
-                        disabledContainerColor = LemonCream.copy(alpha = 0.65f),
-                        disabledContentColor = LemonInkMuted,
+                        disabledContainerColor = StudioGlass,
+                        disabledContentColor = StudioTextMuted,
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -537,6 +544,7 @@ fun HistoryScreen(
             activeTab = BottomTab.HISTORY,
             onSelectTab = onSelectTab,
         )
+        }
     }
 }
 
@@ -546,8 +554,8 @@ private fun SelectCircleIndicator(selected: Boolean) {
         modifier = Modifier
             .size(26.dp)
             .clip(CircleShape)
-            .background(if (selected) LemonGreen else LemonCream)
-            .border(2.dp, LemonInk, CircleShape),
+            .background(if (selected) LemonGreen else StudioGlassElevated)
+            .border(1.5.dp, if (selected) LemonGreen else StudioBorder, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {

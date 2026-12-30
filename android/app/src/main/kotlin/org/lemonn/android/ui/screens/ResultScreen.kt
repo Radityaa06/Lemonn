@@ -77,12 +77,16 @@ import org.lemonn.android.model.formatFileSize
 import org.lemonn.android.ui.components.BeforeAfterSlider
 import org.lemonn.android.ui.components.LemonnInfoCard
 import org.lemonn.android.ui.components.LemonnPillButton
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonError
 import org.lemonn.android.ui.theme.LemonGreen
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonYellow
 import org.lemonn.android.ui.theme.LocalLemonnStrings
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioText
 
 @Composable
 fun ResultScreen(
@@ -164,40 +168,42 @@ fun ResultScreen(
     val isOcrPayload = result.textPayload != null &&
         (result.textPayloadLabel ?: "").contains("OCR", ignoreCase = true)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonInk)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (onBack != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
-                ) {
-                    Text(
-                        text = "← Back",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LemonInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LemonCream)
-                            .clickable(onClick = onBack)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (onBack != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                    ) {
+                        Text(
+                            text = "← Back",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StudioText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(StudioGlass)
+                                .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
+                                .clickable(onClick = onBack)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-            }
 
             Box(
                 modifier = Modifier
@@ -577,6 +583,7 @@ fun ResultScreen(
                     borderColor = LemonInk,
                 )
             }
+        }
         }
     }
 }

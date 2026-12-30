@@ -55,6 +55,11 @@ import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonScrim
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.StudioBgMid
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 
 @Composable
 fun ShareSheetScreen(
@@ -99,7 +104,8 @@ fun ShareSheetScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(LemonYellow)
+                    .background(StudioBgMid)
+                    .border(1.dp, StudioBorder, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
@@ -116,7 +122,7 @@ fun ShareSheetScreen(
                         else -> file.displayName
                     },
                     style = MaterialTheme.typography.headlineMedium,
-                    color = LemonInk,
+                    color = StudioText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -128,7 +134,7 @@ fun ShareSheetScreen(
                         "Unsupported or unreadable share"
                     },
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LemonInkMuted,
+                    color = StudioTextMuted,
                 )
 
                 // Saved presets shown FIRST for 1-tap share conversions
@@ -137,7 +143,7 @@ fun ShareSheetScreen(
                         Text(
                             text = "SAVED PRESETS",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = LemonInk.copy(alpha = 0.72f),
+                            color = LemonYellow,
                         )
                         Row(
                             modifier = Modifier
@@ -149,15 +155,15 @@ fun ShareSheetScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(LemonCream)
-                                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
+                                        .background(StudioGlass)
+                                        .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
                                         .clickable(enabled = !isWorking) { onPresetTap(preset) }
                                         .padding(horizontal = 14.dp, vertical = 9.dp),
                                 ) {
                                     Text(
                                         text = "★ ${preset.label}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = LemonInk,
+                                        color = StudioText,
                                     )
                                 }
                             }

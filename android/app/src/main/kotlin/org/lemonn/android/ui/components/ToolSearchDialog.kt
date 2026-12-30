@@ -62,13 +62,13 @@ fun ToolSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = LemonCream,
+        containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
                 text = strings.searchTools,
                 style = MaterialTheme.typography.titleLarge,
-                color = LemonInk,
+                color = org.lemonn.android.ui.theme.StudioText,
             )
         },
         text = {
@@ -80,7 +80,7 @@ fun ToolSearchDialog(
                         Text(
                             text = strings.searchPlaceholder,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = LemonInkMuted,
+                            color = org.lemonn.android.ui.theme.StudioTextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -88,11 +88,11 @@ fun ToolSearchDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = LemonInk,
-                        unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-                        focusedTextColor = LemonInk,
-                        unfocusedTextColor = LemonInk,
-                        cursorColor = LemonInk,
+                        focusedBorderColor = LemonYellow,
+                        unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                        focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        cursorColor = LemonYellow,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -101,7 +101,7 @@ fun ToolSearchDialog(
                     Text(
                         text = "No matching tools. Try PNG, PDF, OCR, QR, Trim, or ZIP.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LemonInkMuted,
+                        color = org.lemonn.android.ui.theme.StudioTextMuted,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
@@ -116,8 +116,8 @@ fun ToolSearchDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(LemonYellow.copy(alpha = 0.32f))
-                                    .border(1.dp, LemonInk.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                                    .background(org.lemonn.android.ui.theme.StudioGlass)
+                                    .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(14.dp))
                                     .clickable(role = Role.Button) { onSelectTool(tool) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -130,14 +130,14 @@ fun ToolSearchDialog(
                                     Text(
                                         text = tool.title,
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = LemonInk,
+                                        color = org.lemonn.android.ui.theme.StudioText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = tool.subtitle,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = LemonInkMuted,
+                                        color = org.lemonn.android.ui.theme.StudioTextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -145,7 +145,7 @@ fun ToolSearchDialog(
                                 Text(
                                     text = tool.category,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = LemonInk.copy(alpha = 0.72f),
+                                    color = LemonYellow,
                                 )
                             }
                         }
@@ -159,7 +159,7 @@ fun ToolSearchDialog(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Close", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                Text("Close", style = MaterialTheme.typography.labelLarge, color = LemonYellow)
             }
         },
     )

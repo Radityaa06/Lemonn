@@ -44,10 +44,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.lemonn.android.engine.VisionEngine
 import org.lemonn.android.ui.components.LemonnPillButton
+import org.lemonn.android.ui.components.LemonnStudioBackdrop
 import org.lemonn.android.ui.theme.LemonCream
 import org.lemonn.android.ui.theme.LemonInk
 import org.lemonn.android.ui.theme.LemonInkMuted
 import org.lemonn.android.ui.theme.LemonYellow
+import org.lemonn.android.ui.theme.StudioBorder
+import org.lemonn.android.ui.theme.StudioGlass
+import org.lemonn.android.ui.theme.StudioGlassElevated
+import org.lemonn.android.ui.theme.StudioText
+import org.lemonn.android.ui.theme.StudioTextMuted
 
 private enum class QrMode(val label: String) {
     TEXT("Text / URL"),
@@ -90,78 +96,83 @@ fun QrGeneratorScreen(
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = LemonInk,
-        unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-        focusedTextColor = LemonInk,
-        unfocusedTextColor = LemonInk,
-        cursorColor = LemonInk,
+        focusedBorderColor = LemonYellow,
+        unfocusedBorderColor = StudioBorder,
+        focusedTextColor = StudioText,
+        unfocusedTextColor = StudioText,
+        focusedLabelColor = LemonYellow,
+        unfocusedLabelColor = StudioTextMuted,
+        cursorColor = LemonYellow,
+        focusedContainerColor = StudioGlassElevated,
+        unfocusedContainerColor = StudioGlassElevated,
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("QR Maker", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QrMode.entries.forEach { tab ->
-                val active = tab == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) LemonInk else LemonCream)
-                        .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Tab) { mode = tab },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (active) LemonYellow else LemonInk,
-                    )
-                }
-            }
-        }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("QR Maker", style = MaterialTheme.typography.headlineLarge, color = StudioText)
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(StudioGlass)
+                        .border(1.dp, StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QrMode.entries.forEach { tab ->
+                    val active = tab == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) LemonYellow else StudioGlass)
+                            .border(1.dp, if (active) LemonYellow else StudioBorder, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Tab) { mode = tab },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (active) LemonInk else StudioText,
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(20.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(StudioGlass.copy(alpha = 0.94f))
+                        .border(1.dp, StudioBorder, RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 when (mode) {
                     QrMode.TEXT -> {
                         OutlinedTextField(
@@ -200,15 +211,15 @@ fun QrGeneratorScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (selected) LemonInk else Color.Transparent)
-                                        .border(1.dp, LemonInk, RoundedCornerShape(999.dp))
+                                        .background(if (selected) LemonYellow else StudioGlassElevated)
+                                        .border(1.dp, if (selected) LemonYellow else StudioBorder, RoundedCornerShape(999.dp))
                                         .clickable { wifiSec = sec }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                 ) {
                                     Text(
                                         text = sec,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) LemonYellow else LemonInk,
+                                        color = if (selected) LemonInk else StudioText,
                                     )
                                 }
                             }
@@ -251,7 +262,7 @@ fun QrGeneratorScreen(
                     .size(230.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color.White)
-                    .border(2.dp, LemonInk, RoundedCornerShape(22.dp)),
+                    .border(2.dp, LemonYellow.copy(alpha = 0.7f), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 val bmp = previewBmp
@@ -265,7 +276,7 @@ fun QrGeneratorScreen(
                     Text(
                         text = "Enter details above\nto preview your QR",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LemonInkMuted,
+                        color = Color(0xFF54504A),
                     )
                 }
             }
@@ -281,9 +292,9 @@ fun QrGeneratorScreen(
             text = if (isWorking) "Saving…" else "Save QR as PNG",
             onClick = { onSaveQrPng(payload, stem) },
             enabled = previewBmp != null && !isWorking,
-            containerColor = LemonInk,
-            contentColor = LemonYellow,
-            borderColor = LemonInk,
+            containerColor = LemonYellow,
+            contentColor = LemonInk,
         )
+        }
     }
 }

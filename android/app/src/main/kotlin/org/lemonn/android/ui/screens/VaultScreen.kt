@@ -174,9 +174,9 @@ fun VaultScreen(
     if (showChangePinDialog) {
         AlertDialog(
             onDismissRequest = { showChangePinDialog = false; newPinInput = "" },
-            containerColor = LemonCream,
+            containerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Change Vault PIN", style = MaterialTheme.typography.titleLarge, color = LemonInk) },
+            title = { Text("Change Vault PIN", style = MaterialTheme.typography.titleLarge, color = org.lemonn.android.ui.theme.StudioText) },
             text = {
                 OutlinedTextField(
                     value = newPinInput,
@@ -187,11 +187,13 @@ fun VaultScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = LemonInk,
-                        unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-                        focusedTextColor = LemonInk,
-                        unfocusedTextColor = LemonInk,
-                        cursorColor = LemonInk,
+                        focusedBorderColor = LemonYellow,
+                        unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                        focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                        focusedLabelColor = LemonYellow,
+                        unfocusedLabelColor = org.lemonn.android.ui.theme.StudioTextMuted,
+                        cursorColor = LemonYellow,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -206,13 +208,13 @@ fun VaultScreen(
                     },
                     enabled = newPinInput.length >= 4,
                     shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LemonInk, contentColor = LemonYellow),
+                    colors = ButtonDefaults.buttonColors(containerColor = LemonYellow, contentColor = LemonInk),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text("Save PIN", style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
                 TextButton(onClick = { showChangePinDialog = false; newPinInput = "" }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                    Text("Cancel", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioText)
                 }
             },
         )
@@ -248,210 +250,214 @@ fun VaultScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LemonYellow)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        org.lemonn.android.ui.components.LemonnStudioBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Private Vault", style = MaterialTheme.typography.headlineLarge, color = LemonInk)
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = LemonInk,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(LemonCream)
-                    .border(1.5.dp, LemonInk, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-
-        if (!unlocked) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(LemonCream)
-                    .border(2.dp, LemonInk, RoundedCornerShape(24.dp))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = if (hasPin) "Enter Vault PIN" else "Create a Vault PIN",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = LemonInk,
-                )
-                Text(
-                    text = "Files are MOVED out of Gallery/Files and AES-256-GCM encrypted in Lemonn's private storage with auto-lock.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LemonInkMuted,
-                )
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { next ->
-                        if (next.length <= 8 && next.all(Char::isDigit)) {
-                            pinInput = next
-                            pinError = null
-                        }
-                    },
-                    enabled = lockoutSec == 0,
-                    label = { Text("4–8 digit PIN") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = LemonInk,
-                        unfocusedBorderColor = LemonInk.copy(alpha = 0.35f),
-                        focusedTextColor = LemonInk,
-                        unfocusedTextColor = LemonInk,
-                        cursorColor = LemonInk,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (lockoutSec > 0) {
-                    Text(
-                        text = "Too many wrong attempts. Try again in ${lockoutSec}s.",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color(0xFFC62828),
-                    )
-                } else if (pinError != null) {
-                    Text(pinError!!, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC62828))
-                }
-                LemonnPillButton(
-                    text = if (hasPin) "Unlock Vault" else "Set PIN & Open",
-                    onClick = {
-                        if (!hasPin) {
-                            if (pinInput.length < 4) {
-                                pinError = "Use at least 4 digits."
-                            } else {
-                                VaultManager.setPin(context, pinInput)
-                                hasPin = true
-                                unlocked = true
-                                files = VaultManager.listFiles(context)
-                                pinInput = ""
-                            }
-                        } else {
-                            if (VaultManager.verifyPin(context, pinInput)) {
-                                unlocked = true
-                                files = VaultManager.listFiles(context)
-                                pinInput = ""
-                            } else {
-                                lockoutSec = VaultManager.remainingLockoutSeconds(context)
-                                val left = VaultManager.remainingAttempts(context)
-                                pinError = if (lockoutSec > 0) "Locked for ${lockoutSec}s." else "Incorrect PIN ($left attempt(s) left)."
-                            }
-                        }
-                    },
-                    enabled = pinInput.length >= 4 && lockoutSec == 0,
-                    containerColor = LemonInk,
-                    contentColor = LemonYellow,
-                    borderColor = LemonInk,
-                )
-            }
-        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text("Private Vault", style = MaterialTheme.typography.headlineLarge, color = org.lemonn.android.ui.theme.StudioText)
                 Text(
-                    text = "${files.size} AES-256 encrypted file(s)",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = LemonInk,
-                    modifier = Modifier.weight(1f),
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = org.lemonn.android.ui.theme.StudioText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass)
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
-                Row {
-                    TextButton(
-                        onClick = { showChangePinDialog = true },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text("Change PIN", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-                    }
-                    TextButton(
-                        onClick = {
-                            unlocked = false
-                            VaultManager.wipeTempOpenCache(context)
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text("Lock", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = LemonInk)
-                    }
-                }
             }
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (files.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(LemonCream)
-                                .border(1.5.dp, LemonInk, RoundedCornerShape(20.dp))
-                                .padding(20.dp),
-                        ) {
-                            Text("Vault is empty. Tap 'Add private file' below to encrypt IDs, PDFs, or photos safely offline.", style = MaterialTheme.typography.bodyMedium, color = LemonInkMuted)
-                        }
+
+            if (!unlocked) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                        .border(1.dp, org.lemonn.android.ui.theme.StudioBorderGold, RoundedCornerShape(24.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = if (hasPin) "Enter Vault PIN" else "Create a Vault PIN",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = org.lemonn.android.ui.theme.StudioText,
+                    )
+                    Text(
+                        text = "Files are MOVED out of Gallery/Files and AES-256-GCM encrypted in Lemonn's private storage with auto-lock.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = org.lemonn.android.ui.theme.StudioTextMuted,
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { next ->
+                            if (next.length <= 8 && next.all(Char::isDigit)) {
+                                pinInput = next
+                                pinError = null
+                            }
+                        },
+                        enabled = lockoutSec == 0,
+                        label = { Text("4–8 digit PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = LemonYellow,
+                            unfocusedBorderColor = org.lemonn.android.ui.theme.StudioBorder,
+                            focusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                            unfocusedTextColor = org.lemonn.android.ui.theme.StudioText,
+                            focusedLabelColor = LemonYellow,
+                            unfocusedLabelColor = org.lemonn.android.ui.theme.StudioTextMuted,
+                            cursorColor = LemonYellow,
+                            focusedContainerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
+                            unfocusedContainerColor = org.lemonn.android.ui.theme.StudioGlassElevated,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (lockoutSec > 0) {
+                        Text(
+                            text = "Too many wrong attempts. Try again in ${lockoutSec}s.",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFFEF4444),
+                        )
+                    } else if (pinError != null) {
+                        Text(pinError!!, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFEF4444))
                     }
+                    LemonnPillButton(
+                        text = if (hasPin) "Unlock Vault" else "Set PIN & Open",
+                        onClick = {
+                            if (!hasPin) {
+                                if (pinInput.length < 4) {
+                                    pinError = "Use at least 4 digits."
+                                } else {
+                                    VaultManager.setPin(context, pinInput)
+                                    hasPin = true
+                                    unlocked = true
+                                    files = VaultManager.listFiles(context)
+                                    pinInput = ""
+                                }
+                            } else {
+                                if (VaultManager.verifyPin(context, pinInput)) {
+                                    unlocked = true
+                                    files = VaultManager.listFiles(context)
+                                    pinInput = ""
+                                } else {
+                                    lockoutSec = VaultManager.remainingLockoutSeconds(context)
+                                    val left = VaultManager.remainingAttempts(context)
+                                    pinError = if (lockoutSec > 0) "Locked for ${lockoutSec}s." else "Incorrect PIN ($left attempt(s) left)."
+                                }
+                            }
+                        },
+                        enabled = pinInput.length >= 4 && lockoutSec == 0,
+                        containerColor = LemonYellow,
+                        contentColor = LemonInk,
+                    )
                 }
-                items(files, key = { it.id }) { vf ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LemonCream)
-                            .border(1.5.dp, LemonInk, RoundedCornerShape(16.dp))
-                            .clickable { openVaultFile(vf, share = false) }
-                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(vf.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = LemonInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                text = formatFileSize(vf.sizeBytes) + if (vf.encrypted) " · AES-256" else "",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LemonInkMuted,
-                            )
-                        }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${files.size} AES-256 encrypted file(s)",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = LemonYellow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row {
                         TextButton(
-                            onClick = { openVaultFile(vf, share = true) },
+                            onClick = { showChangePinDialog = true },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Text("Share", style = MaterialTheme.typography.labelMedium, color = LemonInk)
+                            Text("Change PIN", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = org.lemonn.android.ui.theme.StudioText)
                         }
                         TextButton(
                             onClick = {
-                                VaultManager.deleteFile(context, vf)
-                                files = VaultManager.listFiles(context)
+                                unlocked = false
+                                VaultManager.wipeTempOpenCache(context)
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Text("✕", style = MaterialTheme.typography.labelLarge, color = LemonInk)
+                            Text("Lock", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = LemonYellow)
                         }
                     }
                 }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (files.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                                    .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(20.dp))
+                                    .padding(20.dp),
+                            ) {
+                                Text("Vault is empty. Tap 'Add private file' below to encrypt IDs, PDFs, or photos safely offline.", style = MaterialTheme.typography.bodyMedium, color = org.lemonn.android.ui.theme.StudioTextMuted)
+                            }
+                        }
+                    }
+                    items(files, key = { it.id }) { vf ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(org.lemonn.android.ui.theme.StudioGlass.copy(alpha = 0.94f))
+                                .border(1.dp, org.lemonn.android.ui.theme.StudioBorder, RoundedCornerShape(16.dp))
+                                .clickable { openVaultFile(vf, share = false) }
+                                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(vf.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = org.lemonn.android.ui.theme.StudioText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = formatFileSize(vf.sizeBytes) + if (vf.encrypted) " · AES-256" else "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = org.lemonn.android.ui.theme.StudioTextMuted,
+                                )
+                            }
+                            TextButton(
+                                onClick = { openVaultFile(vf, share = true) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("Share", style = MaterialTheme.typography.labelMedium, color = LemonYellow)
+                            }
+                            TextButton(
+                                onClick = {
+                                    VaultManager.deleteFile(context, vf)
+                                    files = VaultManager.listFiles(context)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("✕", style = MaterialTheme.typography.labelLarge, color = org.lemonn.android.ui.theme.StudioTextMuted)
+                            }
+                        }
+                    }
+                }
+                LemonnPillButton(
+                    text = if (busy) "Encrypting…" else "Add private file",
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    enabled = !busy,
+                    containerColor = LemonYellow,
+                    contentColor = LemonInk,
+                )
             }
-            LemonnPillButton(
-                text = if (busy) "Encrypting…" else "Add private file",
-                onClick = { importLauncher.launch(arrayOf("*/*")) },
-                enabled = !busy,
-                containerColor = LemonInk,
-                contentColor = LemonYellow,
-                borderColor = LemonInk,
-            )
         }
     }
 }

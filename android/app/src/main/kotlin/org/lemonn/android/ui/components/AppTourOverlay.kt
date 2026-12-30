@@ -254,8 +254,8 @@ fun AppTourOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(LemonCream)
-                        .border(2.dp, LemonInk, RoundedCornerShape(22.dp))
+                        .background(org.lemonn.android.ui.theme.StudioGlassElevated)
+                        .border(1.5.dp, org.lemonn.android.ui.theme.StudioBorderGold, RoundedCornerShape(22.dp))
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -264,7 +264,6 @@ fun AppTourOverlay(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Crisp dot indicator instead of bulky progress bar
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -279,9 +278,9 @@ fun AppTourOverlay(
                                         .clip(CircleShape)
                                         .background(
                                             when {
-                                                active -> LemonInk
+                                                active -> LemonYellow
                                                 done -> LemonGreen
-                                                else -> LemonInk.copy(alpha = 0.22f)
+                                                else -> Color.White.copy(alpha = 0.22f)
                                             },
                                         ),
                                 )
@@ -295,7 +294,7 @@ fun AppTourOverlay(
                             Text(
                                 text = "Skip",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = LemonInk.copy(alpha = 0.72f),
+                                color = org.lemonn.android.ui.theme.StudioTextMuted,
                             )
                         }
                     }
@@ -303,12 +302,12 @@ fun AppTourOverlay(
                     Text(
                         text = current.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = LemonInk,
+                        color = org.lemonn.android.ui.theme.StudioText,
                     )
                     Text(
                         text = current.description,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = LemonInk,
+                        color = org.lemonn.android.ui.theme.StudioTextMuted,
                     )
 
                     Row(
@@ -324,14 +323,14 @@ fun AppTourOverlay(
                                 Text(
                                     text = "Back",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = LemonInk,
+                                    color = org.lemonn.android.ui.theme.StudioText,
                                 )
                             }
                         } else {
                             Text(
                                 text = "${idx + 1} / $totalSteps",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = LemonInk.copy(alpha = 0.55f),
+                                color = org.lemonn.android.ui.theme.StudioTextMuted,
                                 modifier = Modifier.padding(start = 4.dp),
                             )
                         }
@@ -340,8 +339,8 @@ fun AppTourOverlay(
                             onClick = onNext,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LemonInk,
-                                contentColor = LemonYellow,
+                                containerColor = LemonYellow,
+                                contentColor = LemonInk,
                             ),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {

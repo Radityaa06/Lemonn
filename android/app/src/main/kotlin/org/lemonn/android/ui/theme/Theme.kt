@@ -3,23 +3,23 @@
 package org.lemonn.android.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val LemonnColorScheme = lightColorScheme(
-    primary = LemonInk,
-    onPrimary = LemonCream,
+private val LemonnColorScheme = darkColorScheme(
+    primary = LemonYellow,
+    onPrimary = LemonInk,
     secondary = LemonGreen,
     onSecondary = LemonInk,
-    background = LemonYellow,
-    onBackground = LemonInk,
-    surface = LemonCream,
-    onSurface = LemonInk,
-    surfaceVariant = LemonCream,
-    onSurfaceVariant = LemonInk,
-    outline = LemonInk,
+    background = StudioBgMid,
+    onBackground = StudioText,
+    surface = StudioGlass,
+    onSurface = StudioText,
+    surfaceVariant = StudioGlassElevated,
+    onSurfaceVariant = StudioTextMuted,
+    outline = StudioBorderStrong,
     error = LemonError,
-    onError = LemonCream,
+    onError = StudioText,
 )
 
 @Composable
